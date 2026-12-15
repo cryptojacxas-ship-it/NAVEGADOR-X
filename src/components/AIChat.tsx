@@ -6,6 +6,7 @@ import { auth, db, handleFirestoreError, OperationType } from '@/src/lib/firebas
 import { onAuthStateChanged } from 'firebase/auth';
 import { doc, onSnapshot, updateDoc } from 'firebase/firestore';
 import { aiQuery } from '@/src/lib/aiClient';
+import { openIndexedDB } from '@/src/lib/idb';
 import { AiEngineSettings } from './AiEngineSettings';
 
 const PERSONAS = [
@@ -59,20 +60,10 @@ const CHAT_KEY = 'principal';
 const CHAT_MAX_MESSAGES = 100;
 
 function openChatDB(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    if (typeof indexedDB === 'undefined') {
-      reject(new Error('IndexedDB no disponible'));
-      return;
+  return openIndexedDB(CHAT_DB, 1, (db) => {
+    if (!db.objectStoreNames.contains(CHAT_STORE)) {
+      db.createObjectStore(CHAT_STORE, { keyPath: 'id' });
     }
-    const request = indexedDB.open(CHAT_DB, 1);
-    request.onupgradeneeded = (event) => {
-      const db = (event.target as IDBOpenDBRequest).result;
-      if (!db.objectStoreNames.contains(CHAT_STORE)) {
-        db.createObjectStore(CHAT_STORE, { keyPath: 'id' });
-      }
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
   });
 }
 

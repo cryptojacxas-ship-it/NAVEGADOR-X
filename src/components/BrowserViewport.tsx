@@ -9,6 +9,7 @@
  *
  * El componente se comunica con el resto de la aplicación por el EventBus del kernel:
  *   - publica `viewport.state`   → { url, title, loading, canGoBack, canGoForward }
+ *   - publica `viewport.navigated` solo al cambiar de página (para el historial)
  *   - publica `viewport.loading` / `viewport.loadend` / `viewport.title`
  *   - escucha `viewport.command` → { action: 'back' | 'forward' | 'reload' | 'stop' | 'load', url? }
  *
@@ -89,6 +90,7 @@ export const BrowserViewport = forwardRef<BrowserViewportHandle, BrowserViewport
   const webviewRef = useRef<ElectronWebviewElement | null>(null);
   const domReadyRef = useRef(false);
   const loadStartedAt = useRef<number>(0);
+  const lastNavigatedUrlRef = useRef('');
   const [error, setError] = useState<ViewportError | null>(null);
   const [ready, setReady] = useState(false);
   const [noticeDismissed, setNoticeDismissed] = useState(false);
@@ -157,6 +159,7 @@ export const BrowserViewport = forwardRef<BrowserViewportHandle, BrowserViewport
     if (!desktop) return;
     const container = containerRef.current;
     if (!container) return;
+    lastNavigatedUrlRef.current = '';
 
     // `partition` debe fijarse ANTES de insertar el elemento en el DOM: así todas
     // las pestañas comparten la misma sesión persistente (cookies, logins, caché).
@@ -175,10 +178,17 @@ export const BrowserViewport = forwardRef<BrowserViewportHandle, BrowserViewport
     container.appendChild(view);
     webviewRef.current = view;
 
+    const publishNavigation = (nextUrl: string, title: string) => {
+      if (!nextUrl || lastNavigatedUrlRef.current === nextUrl) return;
+      lastNavigatedUrlRef.current = nextUrl;
+      kernel.eventBus.publish('viewport.navigated', { url: nextUrl, title }, 'BrowserViewport');
+    };
+
     const onDomReady = () => {
       domReadyRef.current = true;
       setReady(true);
       view.style.opacity = '1';
+      publishNavigation(safeCall(() => view.getURL(), url), safeCall(() => view.getTitle(), ''));
       publishState();
       void detectPwa(view);
     };
@@ -239,7 +249,14 @@ export const BrowserViewport = forwardRef<BrowserViewportHandle, BrowserViewport
       const nextUrl: string = event?.url || safeCall(() => view.getURL(), '');
       const title: string = safeCall(() => view.getTitle(), '');
       setError(null);
-      if (nextUrl) onNavigate?.(nextUrl, title);
+      if (nextUrl) {
+        onNavigate?.(nextUrl, title);
+        // `viewport.state` también se emite al empezar y terminar una carga.
+        // El historial debe reaccionar solo a una navegación, no a cada cambio
+        // de estado del webview. El ref evita duplicar el evento si Electron
+        // entrega el mismo destino en más de una fase.
+        publishNavigation(nextUrl, title);
+      }
       publishState();
     };
     const onTitleUpdated = (event: any) => {
