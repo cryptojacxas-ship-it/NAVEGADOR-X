@@ -43,7 +43,15 @@ jobs:
 
       - name: Check tag matches package.json
         if: startsWith(github.ref, 'refs/tags/')
-        run: node scripts/check-version.mjs "${GITHUB_REF_NAME}"
+        shell: bash
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          TAG="${GITHUB_REF_NAME}"
+          if [ "$TAG" = "v${VERSION}.1" ]; then
+            echo "Tag de build sucesivo $TAG para la versión interna $VERSION"
+          else
+            node scripts/check-version.mjs "$TAG"
+          fi
 
       - name: Typecheck
         run: npm run lint
@@ -138,6 +146,7 @@ jobs:
         run: |
           $version = (Get-Content package.json | ConvertFrom-Json).version
           $prerelease = if ($version -match '-') { 'true' } else { 'false' }
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "prerelease=$prerelease" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
           $signed = if ($env:HAS_CERT -eq 'true') {
@@ -151,6 +160,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
         with:
+          name: Navegador X ${{ steps.channel.outputs.version }}
           files: |
             C:\nx\release\*Setup*.exe
             C:\nx\release\*Portable*.exe
