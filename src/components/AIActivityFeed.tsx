@@ -60,6 +60,8 @@ function describe(event: KernelEventLike): DescribedEvent {
       return { ...event, text: 'Conexión de red restablecida', category: 'network' };
     case 'network.offline':
       return { ...event, text: 'Sin conexión de red', category: 'error' };
+    case 'viewport.navigated':
+      return { ...event, text: `Navegación iniciada · ${host}`, category: 'network' };
     case 'viewport.loadend':
       return { ...event, text: `Página cargada en ${payload.durationMs} ms · ${host}`, category: 'network' };
     case 'viewport.title':

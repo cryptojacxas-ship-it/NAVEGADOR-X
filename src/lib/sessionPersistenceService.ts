@@ -1,8 +1,11 @@
 // Service for auto-persisting and restoring browsing session state (tabs, navigation stack, history) in IndexedDB
+import { openIndexedDB } from './idb';
+
 const DB_NAME = 'NavegadorX_Session_DB';
 const DB_VERSION = 1;
 const STORE_NAME = 'browsing_sessions';
 const ACTIVE_SESSION_KEY = 'active_session';
+const MAX_PERSISTED_HISTORY_ITEMS = 200;
 
 export interface TabSessionItem {
   id: string;
@@ -41,23 +44,10 @@ export interface BrowsingSessionState {
 }
 
 function openDB(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    if (typeof indexedDB === 'undefined') {
-      reject(new Error('IndexedDB not supported in environment'));
-      return;
+  return openIndexedDB(DB_NAME, DB_VERSION, (db) => {
+    if (!db.objectStoreNames.contains(STORE_NAME)) {
+      db.createObjectStore(STORE_NAME, { keyPath: 'sessionId' });
     }
-
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
-
-    request.onupgradeneeded = (event) => {
-      const db = (event.target as IDBOpenDBRequest).result;
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        db.createObjectStore(STORE_NAME, { keyPath: 'sessionId' });
-      }
-    };
-
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
   });
 }
 
@@ -73,6 +63,10 @@ export async function saveBrowsingSession(sessionState: Omit<BrowsingSessionStat
 
       const fullState: BrowsingSessionState = {
         ...sessionState,
+        // La navegación real puede producir una entrada por cada destino visitado.
+        // Acotar el historial evita que el autoguardado copie un array sin límite
+        // durante sesiones de varios días.
+        history: sessionState.history.slice(0, MAX_PERSISTED_HISTORY_ITEMS),
         sessionId: ACTIVE_SESSION_KEY,
         updatedAt: Date.now()
       };
@@ -103,8 +97,15 @@ export async function getBrowsingSession(): Promise<BrowsingSessionState | null>
         const result: BrowsingSessionState | undefined = request.result;
         if (result) {
           console.debug(`[SessionPersistence] Loaded browsing session from IDB in ${(performance.now() - start).toFixed(2)}ms`, result);
+          resolve({
+            ...result,
+            history: Array.isArray(result.history)
+              ? result.history.slice(0, MAX_PERSISTED_HISTORY_ITEMS)
+              : [],
+          });
+          return;
         }
-        resolve(result || null);
+        resolve(null);
       };
 
       request.onerror = () => {

@@ -869,14 +869,23 @@ function sessionFor(partition?: string): Electron.Session | null {
 const CUSTOM_LIST_FILE = 'adblock-custom.txt';
 
 const adBlocker = new AdBlocker();
+const preparedPartitions = new Set<string>();
 
-/** Prepara una partición recién creada: mismas reglas que la sesión compartida. */
+/**
+ * Prepara una partición recién creada: mismas reglas que la sesión compartida.
+ * Es deliberadamente idempotente: `proxy:ensure` puede llegar varias veces para
+ * la misma pestaña y Electron no debe acumular listeners de descargas o bloqueo
+ * de red en cada llamada.
+ */
 function prepareSession(name: string): Electron.Session | null {
   if (!PARTITION_PATTERN.test(name)) return null;
   const target = session.fromPartition(name);
+  if (preparedPartitions.has(name)) return target;
+
   hardenSession(target);
   attachDownloadHandler(target);
   attachBlocker(target, name);
+  preparedPartitions.add(name);
   return target;
 }
 
@@ -1473,12 +1482,8 @@ if (!gotTheLock) {
     }
 
     hardenSession(session.defaultSession);
-    const browserSession = session.fromPartition(BROWSER_PARTITION);
-    hardenSession(browserSession);
-
     attachDownloadHandler(session.defaultSession);
-    attachDownloadHandler(browserSession);
-    attachBlocker(browserSession, BROWSER_PARTITION);
+    prepareSession(BROWSER_PARTITION);
     void loadCustomBlocklist();
 
     registerProxyAuthHandler();

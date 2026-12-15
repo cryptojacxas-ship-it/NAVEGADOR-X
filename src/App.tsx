@@ -118,6 +118,8 @@ function PanelLoading({ label }: { label: string }) {
   );
 }
 
+const MAX_HISTORY_ITEMS = 200;
+
 const INITIAL_HISTORY: HistoryItem[] = [
   { id: '1', url: 'navegador://dashboard', title: 'Dashboard Navegador X', isInternal: true, visitCount: 15, category: 'Interno' },
   { id: '2', url: 'https://www.google.com/search?q=crypto+market+analysis', title: 'Google - Crypto Market Analysis', isInternal: false, visitCount: 9, category: 'Búsqueda' },
@@ -228,13 +230,14 @@ export default function App() {
     if (recordInStack) {
       pushNavHistory(targetUrl);
     }
-    recordVisit(targetUrl);
 
     if (targetUrl.startsWith('runtime://')) {
+      recordVisit(targetUrl);
       setRuntimeUri(targetUrl);
       setActiveTab('runtime');
     } else if (targetUrl.startsWith('navegador://') || targetUrl.startsWith('navigatorx://')) {
       const internalPage = targetUrl.replace('navegador://', '').replace('navigatorx://', '').split(/[/?#]/)[0];
+      recordVisit(targetUrl);
       setIsBrowsing(false);
 
       if (internalPage === 'runtime' || internalPage === 'kernel') {
@@ -251,6 +254,10 @@ export default function App() {
     } else {
       // Lo que no es una dirección interna ni una URL se busca en la web.
       const cleanUrl = resolveUserInput(targetUrl);
+      // En Electron el webview registra la navegación real al recibir
+      // `did-navigate`; en la edición web no hay acceso a ese evento del iframe,
+      // así que el destino solicitado se registra aquí.
+      if (!isDesktopApp()) recordVisit(cleanUrl);
       setUrl(cleanUrl);
       setBrowsingUrl(cleanUrl);
       setIsBrowsing(true);
@@ -457,25 +464,34 @@ export default function App() {
   }, [targetLang]);
 
   const recordVisit = (visitedUrl: string, title?: string) => {
+    if (!visitedUrl) return;
+
     setHistory((prev) => {
       const existingIndex = prev.findIndex((item) => item.url === visitedUrl);
       if (existingIndex >= 0) {
         const updated = [...prev];
         const [item] = updated.splice(existingIndex, 1);
-        return [{
-          ...item,
-          visitCount: (item.visitCount || 1) + 1,
-        }, ...updated];
-      } else {
-        const isInternal = visitedUrl.startsWith('navegador://') || visitedUrl.startsWith('navigatorx://');
-        return [{
+        return [
+          {
+            ...item,
+            title: title || item.title,
+            visitCount: (item.visitCount || 1) + 1,
+          },
+          ...updated,
+        ].slice(0, MAX_HISTORY_ITEMS);
+      }
+
+      const isInternal = visitedUrl.startsWith('navegador://') || visitedUrl.startsWith('navigatorx://');
+      return [
+        {
           id: Date.now().toString(),
           url: visitedUrl,
           title: title || visitedUrl,
           isInternal,
           visitCount: 1,
-        }, ...prev];
-      }
+        },
+        ...prev,
+      ].slice(0, MAX_HISTORY_ITEMS);
     });
   };
 
@@ -490,7 +506,11 @@ export default function App() {
       if (!payload?.url) return;
       setBrowsingUrl(payload.url);
       setUrl((previous) => (isBrowsing ? payload.url! : previous));
-      recordVisit(payload.url, payload.title);
+    });
+
+    const offNavigated = kernel.eventBus.subscribe('viewport.navigated', (event) => {
+      const payload = event.payload as { url?: string; title?: string };
+      if (payload?.url) recordVisit(payload.url, payload.title);
     });
 
     const offLoading = kernel.eventBus.subscribe('viewport.loading', (event) => {
@@ -506,6 +526,7 @@ export default function App() {
 
     return () => {
       offState();
+      offNavigated();
       offLoading();
       offLoadEnd();
     };
@@ -585,7 +606,7 @@ export default function App() {
     getBrowsingSession().then((session) => {
       if (session) {
         if (session.history && session.history.length > 0) {
-          setHistory(session.history);
+          setHistory(session.history.slice(0, MAX_HISTORY_ITEMS));
         }
         if (session.openTabs && session.openTabs.length > 0) {
           setOpenTabs(session.openTabs);
