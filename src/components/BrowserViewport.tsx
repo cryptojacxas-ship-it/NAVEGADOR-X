@@ -11,7 +11,7 @@
  *   - publica `viewport.state`   → { url, title, loading, canGoBack, canGoForward }
  *   - publica `viewport.navigated` solo al cambiar de página (para el historial)
  *   - publica `viewport.loading` / `viewport.loadend` / `viewport.title`
- *   - escucha `viewport.command` → { action: 'back' | 'forward' | 'reload' | 'stop' | 'load', url? }
+ *   - escucha `viewport.command` → navegación, find-in-page, zoom, traducción y restauración
  *
  * Nota importante: la API del `<webview>` lanza una excepción si se invoca antes de
  * que el elemento esté en el DOM y haya emitido `dom-ready`. Todas las llamadas pasan
@@ -73,6 +73,8 @@ interface BrowserViewportProps {
   onLoadEnd?: (durationMs: number) => void;
   /** Avisa cuando la página cargada es una PWA instalable (o deja de serlo). */
   onPwaDetected?: (info: PwaInfo | null) => void;
+  /** Nivel de zoom de la pestaña activa (0 equivale al 100%). */
+  zoomLevel?: number;
 }
 
 interface ViewportError {
@@ -82,7 +84,16 @@ interface ViewportError {
 }
 
 export const BrowserViewport = forwardRef<BrowserViewportHandle, BrowserViewportProps>(function BrowserViewport(
-  { url, partition = SHARED_PARTITION, hideWebNotice = false, onNavigate, onLoadingChange, onLoadEnd, onPwaDetected },
+  {
+    url,
+    partition = SHARED_PARTITION,
+    hideWebNotice = false,
+    onNavigate,
+    onLoadingChange,
+    onLoadEnd,
+    onPwaDetected,
+    zoomLevel = 0,
+  },
   ref,
 ) {
   const desktop = isDesktopApp();
@@ -91,6 +102,8 @@ export const BrowserViewport = forwardRef<BrowserViewportHandle, BrowserViewport
   const domReadyRef = useRef(false);
   const loadStartedAt = useRef<number>(0);
   const lastNavigatedUrlRef = useRef('');
+  const lastFindQueryRef = useRef('');
+  const findRequestIdRef = useRef(0);
   const [error, setError] = useState<ViewportError | null>(null);
   const [ready, setReady] = useState(false);
   const [noticeDismissed, setNoticeDismissed] = useState(false);
@@ -134,6 +147,68 @@ export const BrowserViewport = forwardRef<BrowserViewportHandle, BrowserViewport
   const handleStop = useCallback(() => {
     if (!domReadyRef.current) return;
     safeCall(() => webviewRef.current?.stop(), undefined);
+  }, []);
+
+  const publishZoom = useCallback(() => {
+    const view = webviewRef.current;
+    if (!view || !domReadyRef.current) return;
+    const level = safeCall(() => view.getZoomLevel(), zoomLevel);
+    kernel.eventBus.publish('viewport.zoom', { level }, 'BrowserViewport');
+  }, [zoomLevel]);
+
+  const applyZoom = useCallback(
+    (action: 'zoom-in' | 'zoom-out' | 'zoom-reset') => {
+      const view = webviewRef.current;
+      if (!view || !domReadyRef.current) return;
+      const current = safeCall(() => view.getZoomLevel(), zoomLevel);
+      const next = action === 'zoom-reset' ? 0 : Math.max(-3, Math.min(5, current + (action === 'zoom-in' ? 0.5 : -0.5)));
+      safeCall(() => view.setZoomLevel(next), undefined);
+      kernel.eventBus.publish('viewport.zoom', { level: next }, 'BrowserViewport');
+    },
+    [zoomLevel],
+  );
+
+  const runFind = useCallback(
+    (action: 'find' | 'find-next' | 'find-previous', query?: string) => {
+      const view = webviewRef.current;
+      const nextQuery = typeof query === 'string' ? query : lastFindQueryRef.current;
+      if (!view || !domReadyRef.current) return;
+
+      if (action === 'find') {
+        lastFindQueryRef.current = nextQuery;
+        safeCall(() => view.stopFindInPage('clearSelection'), undefined);
+        if (!nextQuery.trim()) {
+          findRequestIdRef.current = 0;
+          kernel.eventBus.publish(
+            'viewport.find-result',
+            { supported: true, query: '', matches: 0, activeMatchOrdinal: 0 },
+            'BrowserViewport',
+          );
+          return;
+        }
+      }
+
+      if (!nextQuery.trim()) return;
+      lastFindQueryRef.current = nextQuery;
+      const requestId = safeCall(
+        () =>
+          view.findInPage(nextQuery, {
+            forward: action !== 'find-previous',
+            findNext: action !== 'find',
+          }),
+        0,
+      );
+      findRequestIdRef.current = requestId;
+    },
+    [],
+  );
+
+  const clearFind = useCallback(() => {
+    lastFindQueryRef.current = '';
+    findRequestIdRef.current = 0;
+    if (webviewRef.current && domReadyRef.current) {
+      safeCall(() => webviewRef.current?.stopFindInPage('clearSelection'), undefined);
+    }
   }, []);
 
   useImperativeHandle(
@@ -186,10 +261,12 @@ export const BrowserViewport = forwardRef<BrowserViewportHandle, BrowserViewport
 
     const onDomReady = () => {
       domReadyRef.current = true;
+      safeCall(() => view.setZoomLevel(zoomLevel), undefined);
       setReady(true);
       view.style.opacity = '1';
       publishNavigation(safeCall(() => view.getURL(), url), safeCall(() => view.getTitle(), ''));
       publishState();
+      publishZoom();
       void detectPwa(view);
     };
 
@@ -250,6 +327,13 @@ export const BrowserViewport = forwardRef<BrowserViewportHandle, BrowserViewport
       const title: string = safeCall(() => view.getTitle(), '');
       setError(null);
       if (nextUrl) {
+        lastFindQueryRef.current = '';
+        findRequestIdRef.current = 0;
+        kernel.eventBus.publish(
+          'viewport.find-result',
+          { supported: true, query: '', matches: 0, activeMatchOrdinal: 0 },
+          'BrowserViewport',
+        );
         onNavigate?.(nextUrl, title);
         // `viewport.state` también se emite al empezar y terminar una carga.
         // El historial debe reaccionar solo a una navegación, no a cada cambio
@@ -264,6 +348,21 @@ export const BrowserViewport = forwardRef<BrowserViewportHandle, BrowserViewport
       const currentUrl = safeCall(() => view.getURL(), url);
       kernel.eventBus.publish('viewport.title', { url: currentUrl, title }, 'BrowserViewport');
       if (currentUrl) onNavigate?.(currentUrl, title);
+    };
+    const onFoundInPage = (event: any) => {
+      const result = event?.result || {};
+      if (findRequestIdRef.current && result.requestId && result.requestId !== findRequestIdRef.current) return;
+      kernel.eventBus.publish(
+        'viewport.find-result',
+        {
+          supported: true,
+          query: lastFindQueryRef.current,
+          matches: Number(result.matches) || 0,
+          activeMatchOrdinal: Number(result.activeMatchOrdinal) || 0,
+          finalUpdate: result.finalUpdate !== false,
+        },
+        'BrowserViewport',
+      );
     };
     const onFailLoad = (event: any) => {
       // -3 → ABORTED: cancelaciones normales, no las tratamos como error visible.
@@ -290,6 +389,7 @@ export const BrowserViewport = forwardRef<BrowserViewportHandle, BrowserViewport
     view.addEventListener('did-navigate', onNavigateEvent);
     view.addEventListener('did-navigate-in-page', onNavigateEvent);
     view.addEventListener('page-title-updated', onTitleUpdated);
+    view.addEventListener('found-in-page', onFoundInPage);
     view.addEventListener('did-fail-load', onFailLoad);
     view.addEventListener('render-process-gone', onGone);
 
@@ -300,6 +400,7 @@ export const BrowserViewport = forwardRef<BrowserViewportHandle, BrowserViewport
       view.removeEventListener('did-navigate', onNavigateEvent);
       view.removeEventListener('did-navigate-in-page', onNavigateEvent);
       view.removeEventListener('page-title-updated', onTitleUpdated);
+      view.removeEventListener('found-in-page', onFoundInPage);
       view.removeEventListener('did-fail-load', onFailLoad);
       view.removeEventListener('render-process-gone', onGone);
       domReadyRef.current = false;
@@ -327,6 +428,14 @@ export const BrowserViewport = forwardRef<BrowserViewportHandle, BrowserViewport
     view.src = url;
   }, [url]);
 
+  // El nivel pertenece a la pestaña, no al proceso completo. Al cambiar de pestaña
+  // se reaplica aunque el mismo webview compartido siga montado.
+  useEffect(() => {
+    if (!desktop || !ready || !webviewRef.current || !domReadyRef.current) return;
+    safeCall(() => webviewRef.current?.setZoomLevel(zoomLevel), undefined);
+    publishZoom();
+  }, [desktop, ready, zoomLevel, publishZoom]);
+
   // --- Comandos del kernel (barra de herramientas, menú nativo, atajos) -------
   useEffect(() => {
     if (!desktop) return;
@@ -348,6 +457,23 @@ export const BrowserViewport = forwardRef<BrowserViewportHandle, BrowserViewport
           break;
         case 'load':
           if (target && webviewRef.current) webviewRef.current.src = target;
+          break;
+        case 'find':
+          runFind('find', (event.payload as { query?: string })?.query || '');
+          break;
+        case 'find-next':
+          runFind('find-next', (event.payload as { query?: string })?.query);
+          break;
+        case 'find-previous':
+          runFind('find-previous', (event.payload as { query?: string })?.query);
+          break;
+        case 'find-clear':
+          clearFind();
+          break;
+        case 'zoom-in':
+        case 'zoom-out':
+        case 'zoom-reset':
+          applyZoom(action);
           break;
         case 'translate-page': {
           // Traducción en la propia página: se lee el texto del webview, se traduce
@@ -394,7 +520,7 @@ export const BrowserViewport = forwardRef<BrowserViewportHandle, BrowserViewport
       }
     });
     return unsubscribe;
-  }, [desktop, handleBack, handleForward, handleReload, handleStop]);
+  }, [desktop, handleBack, handleForward, handleReload, handleStop, runFind, clearFind, applyZoom]);
 
   // ---------------------------------------------------------------------------
   // Modo web: iframe + aviso honesto

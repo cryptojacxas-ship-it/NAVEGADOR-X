@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   Globe, 
@@ -31,7 +31,10 @@ import {
   Terminal,
   User as UserIcon,
   Star,
-  Ban
+  Ban,
+  ChevronDown,
+  ChevronUp,
+  X
 } from 'lucide-react';
 import { cn } from '@/src/lib/utils';
 import { HomeView } from './components/HomeView';
@@ -172,6 +175,10 @@ export default function App() {
     }
   ]);
   const [activeTabId, setActiveTabId] = useState('tab-default-1');
+  /** Pila de pestañas cerradas recientemente (la más reciente va primero). */
+  const [closedTabs, setClosedTabs] = useState<TabSessionItem[]>([]);
+  /** Estado real del historial del webview activo, separado del historial interno de la SPA. */
+  const [viewportNavigation, setViewportNavigation] = useState({ canGoBack: false, canGoForward: false });
 
   /**
    * Particiones dedicadas por pestaña. Una pestaña con entrada aquí sale por su
@@ -189,8 +196,8 @@ export default function App() {
     });
   };
 
-  const canGoBack = navHistoryIndex > 0;
-  const canGoForward = navHistoryIndex < navHistory.length - 1;
+  const canGoBack = isDesktopApp() && isBrowsing ? viewportNavigation.canGoBack : navHistoryIndex > 0;
+  const canGoForward = isDesktopApp() && isBrowsing ? viewportNavigation.canGoForward : navHistoryIndex < navHistory.length - 1;
 
   const handleGoBack = () => {
     // Con el motor real, el historial lo gobierna el propio viewport.
@@ -239,6 +246,8 @@ export default function App() {
       const internalPage = targetUrl.replace('navegador://', '').replace('navigatorx://', '').split(/[/?#]/)[0];
       recordVisit(targetUrl);
       setIsBrowsing(false);
+      setFindSupported(false);
+      setViewportNavigation({ canGoBack: false, canGoForward: false });
 
       if (internalPage === 'runtime' || internalPage === 'kernel') {
         setRuntimeUri('runtime://kernel');
@@ -261,6 +270,8 @@ export default function App() {
       setUrl(cleanUrl);
       setBrowsingUrl(cleanUrl);
       setIsBrowsing(true);
+      setFindSupported(isDesktopApp());
+      setViewportNavigation({ canGoBack: false, canGoForward: false });
       setActiveTab('home');
     }
   };
@@ -285,6 +296,14 @@ export default function App() {
   const [pageTranslation, setPageTranslation] = useState<
     { phase: 'idle' | 'translating' | 'done' | 'error'; done: number; total: number; language: string }
   >({ phase: 'idle', done: 0, total: 0, language: '' });
+
+  // Buscar dentro de la página (find-in-page del webview en escritorio).
+  const [isFindOpen, setIsFindOpen] = useState(false);
+  const [findQuery, setFindQuery] = useState('');
+  const [findMatches, setFindMatches] = useState(0);
+  const [findActiveMatch, setFindActiveMatch] = useState(0);
+  const [findSupported, setFindSupported] = useState(isDesktopApp() && isBrowsing);
+  const findInputRef = useRef<HTMLInputElement | null>(null);
 
   // Theme Switcher states (Dark Space vs Light Aura)
   const [currentTheme, setCurrentTheme] = useState<ThemeType>(() => {
@@ -502,15 +521,28 @@ export default function App() {
    */
   useEffect(() => {
     const offState = kernel.eventBus.subscribe('viewport.state', (event) => {
-      const payload = event.payload as { url?: string; title?: string };
+      const payload = event.payload as {
+        url?: string;
+        title?: string;
+        canGoBack?: boolean;
+        canGoForward?: boolean;
+      };
       if (!payload?.url) return;
       setBrowsingUrl(payload.url);
       setUrl((previous) => (isBrowsing ? payload.url! : previous));
+      setViewportNavigation({
+        canGoBack: Boolean(payload.canGoBack),
+        canGoForward: Boolean(payload.canGoForward),
+      });
     });
 
     const offNavigated = kernel.eventBus.subscribe('viewport.navigated', (event) => {
       const payload = event.payload as { url?: string; title?: string };
-      if (payload?.url) recordVisit(payload.url, payload.title);
+      if (payload?.url) {
+        recordVisit(payload.url, payload.title);
+        setPageTranslation({ phase: 'idle', done: 0, total: 0, language: '' });
+        setTranslationError(null);
+      }
     });
 
     const offLoading = kernel.eventBus.subscribe('viewport.loading', (event) => {
@@ -524,13 +556,42 @@ export default function App() {
       setIsPageLoading(false);
     });
 
+    const offFindResult = kernel.eventBus.subscribe('viewport.find-result', (event) => {
+      const payload = event.payload as {
+        supported?: boolean;
+        query?: string;
+        matches?: number;
+        activeMatchOrdinal?: number;
+      };
+      if (typeof payload?.supported === 'boolean') setFindSupported(payload.supported);
+      if (typeof payload?.query === 'string' && payload.query !== findQuery) setFindQuery(payload.query);
+      setFindMatches(payload?.matches ?? 0);
+      setFindActiveMatch(payload?.activeMatchOrdinal ?? 0);
+    });
+
+    const offZoom = kernel.eventBus.subscribe('viewport.zoom', (event) => {
+      const payload = event.payload as { level?: number };
+      if (typeof payload?.level !== 'number') return;
+      setOpenTabs((previous) => {
+        let changed = false;
+        const next = previous.map((tab) => {
+          if (tab.id !== activeTabId || tab.zoomLevel === payload.level) return tab;
+          changed = true;
+          return { ...tab, zoomLevel: payload.level };
+        });
+        return changed ? next : previous;
+      });
+    });
+
     return () => {
       offState();
       offNavigated();
       offLoading();
       offLoadEnd();
+      offFindResult();
+      offZoom();
     };
-  }, [isBrowsing]);
+  }, [isBrowsing, activeTabId, findQuery]);
 
   const navigateTo = (newUrl: string) => {
     applyUrlNavigation(newUrl, true);
@@ -609,10 +670,13 @@ export default function App() {
           setHistory(session.history.slice(0, MAX_HISTORY_ITEMS));
         }
         if (session.openTabs && session.openTabs.length > 0) {
-          setOpenTabs(session.openTabs);
+          setOpenTabs(session.openTabs.map((tab) => ({ ...tab, zoomLevel: tab.zoomLevel ?? 0 })));
           if (session.activeTabId) {
             setActiveTabId(session.activeTabId);
           }
+        }
+        if (Array.isArray(session.closedTabs)) {
+          setClosedTabs(session.closedTabs.map((tab) => ({ ...tab, zoomLevel: tab.zoomLevel ?? 0 })).slice(0, 20));
         }
         setActiveTab(session.activeTab || 'dashboard');
         setUrl(session.url || 'navegador://dashboard');
@@ -646,6 +710,7 @@ export default function App() {
         navHistoryIndex,
         history,
         openTabs,
+        closedTabs,
         activeTabId,
       }).then(() => {
         setIsSessionSaved(true);
@@ -653,7 +718,7 @@ export default function App() {
     }, 250);
 
     return () => clearTimeout(timeout);
-  }, [activeTab, url, isBrowsing, browsingUrl, runtimeUri, navHistory, navHistoryIndex, history, openTabs, activeTabId, sessionRestored]);
+  }, [activeTab, url, isBrowsing, browsingUrl, runtimeUri, navHistory, navHistoryIndex, history, openTabs, closedTabs, activeTabId, sessionRestored]);
 
   // Keep active openTab item updated with current navigation context
   useEffect(() => {
@@ -696,40 +761,140 @@ export default function App() {
     setRuntimeUri(targetTab.runtimeUri);
     setNavHistory(targetTab.navHistory);
     setNavHistoryIndex(targetTab.navHistoryIndex);
+    setViewportNavigation({ canGoBack: false, canGoForward: false });
+    setFindQuery('');
+    setFindMatches(0);
+    setFindActiveMatch(0);
+    setFindSupported(isDesktopApp() && targetTab.isBrowsing);
+    setPageTranslation({ phase: 'idle', done: 0, total: 0, language: '' });
+    setTranslationError(null);
+    kernel.eventBus.publish('viewport.command', { action: 'find-clear' }, 'App');
   };
 
   const handleCloseTab = (tabId: string) => {
     if (openTabs.length <= 1) return;
+    const tabToClose = openTabs.find((tab) => tab.id === tabId);
+    if (!tabToClose) return;
+
+    setClosedTabs((previous) => [tabToClose, ...previous].slice(0, 20));
     const remaining = openTabs.filter((t) => t.id !== tabId);
     setOpenTabs(remaining);
     if (activeTabId === tabId) {
-      const nextTab = remaining[remaining.length - 1];
+      const closedIndex = openTabs.findIndex((tab) => tab.id === tabId);
+      const nextTab = remaining[Math.min(Math.max(closedIndex, 0), remaining.length - 1)] || remaining[remaining.length - 1];
       handleSelectTab(nextTab.id);
     }
   };
 
-  const handleNewTab = () => {
-    const newId = `tab-${Date.now()}`;
+  const handleRestoreClosedTab = () => {
+    const [restored, ...remaining] = closedTabs;
+    if (!restored) return;
+    setClosedTabs(remaining);
+    setOpenTabs((previous) => [...previous, restored]);
+    setActiveTabId(restored.id);
+    setActiveTab(restored.tabType);
+    setUrl(restored.url);
+    setIsBrowsing(restored.isBrowsing);
+    setBrowsingUrl(restored.browsingUrl);
+    setRuntimeUri(restored.runtimeUri);
+    setNavHistory(restored.navHistory);
+    setNavHistoryIndex(restored.navHistoryIndex);
+    setViewportNavigation({ canGoBack: false, canGoForward: false });
+    setFindQuery('');
+    setFindMatches(0);
+    setFindActiveMatch(0);
+    setFindSupported(isDesktopApp() && restored.isBrowsing);
+    setPageTranslation({ phase: 'idle', done: 0, total: 0, language: '' });
+    setTranslationError(null);
+    kernel.eventBus.publish('viewport.command', { action: 'find-clear' }, 'App');
+  };
+
+  const handleCycleTab = (direction: 1 | -1) => {
+    if (openTabs.length < 2) return;
+    const currentIndex = openTabs.findIndex((tab) => tab.id === activeTabId);
+    if (currentIndex < 0) return;
+    const nextIndex = (currentIndex + direction + openTabs.length) % openTabs.length;
+    handleSelectTab(openTabs[nextIndex].id);
+  };
+
+  const openFindBar = (initialQuery = '') => {
+    setIsFindOpen(true);
+    setFindSupported(isDesktopApp() && isBrowsing);
+    if (initialQuery) {
+      setFindQuery(initialQuery);
+      kernel.eventBus.publish('viewport.command', { action: 'find', query: initialQuery }, 'App');
+    }
+    window.setTimeout(() => findInputRef.current?.focus(), 0);
+  };
+
+  const closeFindBar = () => {
+    kernel.eventBus.publish('viewport.command', { action: 'find-clear' }, 'App');
+    setIsFindOpen(false);
+    setFindQuery('');
+    setFindMatches(0);
+    setFindActiveMatch(0);
+  };
+
+  const searchInPage = (query: string) => {
+    setFindQuery(query);
+    if (!query.trim()) {
+      setFindMatches(0);
+      setFindActiveMatch(0);
+    }
+    kernel.eventBus.publish('viewport.command', { action: 'find', query }, 'App');
+  };
+
+  const cycleFindMatch = (direction: 1 | -1) => {
+    if (!findQuery.trim()) return;
+    kernel.eventBus.publish(
+      'viewport.command',
+      { action: direction > 0 ? 'find-next' : 'find-previous', query: findQuery },
+      'App',
+    );
+  };
+
+  const handleNewTab = (requestedUrl?: string) => {
+    const newId = `tab-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const externalUrl = requestedUrl && /^https?:\/\//i.test(requestedUrl) ? requestedUrl : '';
+    const initialUrl = externalUrl || 'navegador://inicio';
+    let initialTitle = 'Navegar';
+    if (externalUrl) {
+      try {
+        initialTitle = new URL(externalUrl).host || externalUrl;
+      } catch {
+        initialTitle = externalUrl;
+      }
+    }
     const newTabItem: TabSessionItem = {
       id: newId,
-      title: 'Navegar',
-      url: 'navegador://inicio',
+      title: initialTitle,
+      url: initialUrl,
       tabType: 'home',
-      isBrowsing: false,
-      browsingUrl: '',
+      isBrowsing: Boolean(externalUrl),
+      browsingUrl: externalUrl,
       runtimeUri: 'runtime://kernel',
-      navHistory: ['navegador://inicio'],
+      navHistory: [initialUrl],
       navHistoryIndex: 0,
+      zoomLevel: 0,
     };
 
     setOpenTabs((prev) => [...prev, newTabItem]);
     setActiveTabId(newId);
     setActiveTab('home');
-    setUrl('navegador://inicio');
-    setIsBrowsing(false);
-    setBrowsingUrl('');
-    setNavHistory(['navegador://inicio']);
+    setUrl(initialUrl);
+    setIsBrowsing(Boolean(externalUrl));
+    setBrowsingUrl(externalUrl);
+    setRuntimeUri('runtime://kernel');
+    setNavHistory([initialUrl]);
     setNavHistoryIndex(0);
+    setViewportNavigation({ canGoBack: false, canGoForward: false });
+    setFindQuery('');
+    setFindMatches(0);
+    setFindActiveMatch(0);
+    setFindSupported(isDesktopApp() && Boolean(externalUrl));
+    setPageTranslation({ phase: 'idle', done: 0, total: 0, language: '' });
+    setTranslationError(null);
+    if (!isDesktopApp() && externalUrl) recordVisit(externalUrl);
   };
 
   /**
@@ -747,6 +912,32 @@ export default function App() {
           break;
         case 'close-tab':
           handleCloseTab(activeTabId);
+          break;
+        case 'restore-closed-tab':
+          handleRestoreClosedTab();
+          break;
+        case 'next-tab':
+          handleCycleTab(1);
+          break;
+        case 'previous-tab':
+          handleCycleTab(-1);
+          break;
+        case 'find-in-page':
+          openFindBar();
+          break;
+        case 'find-next':
+          cycleFindMatch(1);
+          break;
+        case 'find-previous':
+          cycleFindMatch(-1);
+          break;
+        case 'zoom-in':
+        case 'zoom-out':
+        case 'zoom-reset':
+          kernel.eventBus.publish('viewport.command', { action: payload.command }, 'App');
+          break;
+        case 'translate-page':
+          void handleInstantTranslate(typeof payload.language === 'string' ? payload.language : undefined);
           break;
         case 'toggle-downloads':
           setIsDownloadsOpen(true);
@@ -771,6 +962,8 @@ export default function App() {
           document.getElementById('navx-address-input')?.focus();
           break;
         case 'open-tab':
+          if (payload.url) handleNewTab(payload.url);
+          break;
         case 'open-url':
           if (payload.url) applyUrlNavigation(payload.url, true);
           break;
@@ -778,7 +971,55 @@ export default function App() {
           break;
       }
     });
-  }, [activeTabId, openTabs]);
+  }, [activeTabId, openTabs, isBrowsing, findQuery, targetLang, url, browsingUrl]);
+
+  // Fallback de atajos para la Edición Web; en Electron el menú nativo los recibe
+  // primero, pero este listener mantiene la experiencia básica cuando no hay shell.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (isDesktopApp()) return;
+      const modifier = event.ctrlKey || event.metaKey;
+      const key = event.key.toLowerCase();
+
+      if (modifier && event.shiftKey && key === 't') {
+        event.preventDefault();
+        handleRestoreClosedTab();
+      } else if (modifier && key === 't') {
+        event.preventDefault();
+        handleNewTab();
+      } else if (modifier && key === 'w') {
+        event.preventDefault();
+        handleCloseTab(activeTabId);
+      } else if (modifier && key === 'tab') {
+        event.preventDefault();
+        handleCycleTab(event.shiftKey ? -1 : 1);
+      } else if (modifier && key === 'l') {
+        event.preventDefault();
+        document.getElementById('navx-address-input')?.focus();
+      } else if (modifier && key === 'f') {
+        event.preventDefault();
+        openFindBar();
+      } else if (modifier && key === 'r') {
+        event.preventDefault();
+        handleReload();
+      } else if (key === 'f5') {
+        event.preventDefault();
+        handleReload();
+      } else if (modifier && (event.key === '+' || event.key === '=')) {
+        event.preventDefault();
+        kernel.eventBus.publish('viewport.command', { action: 'zoom-in' }, 'App');
+      } else if (modifier && event.key === '-') {
+        event.preventDefault();
+        kernel.eventBus.publish('viewport.command', { action: 'zoom-out' }, 'App');
+      } else if (modifier && event.key === '0') {
+        event.preventDefault();
+        kernel.eventBus.publish('viewport.command', { action: 'zoom-reset' }, 'App');
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeTabId, openTabs, isBrowsing, findQuery, url, browsingUrl]);
 
   useEffect(() => {
     // Immediate sub-10ms IndexedDB profile snapshot reconciliation
@@ -1563,6 +1804,83 @@ export default function App() {
           </div>
         </header>
 
+        {isFindOpen && (
+          <div
+            role="search"
+            aria-label="Buscar en la página"
+            className="flex shrink-0 items-center gap-2 border-b border-brand-cyan/20 bg-[#11151b] px-4 py-1.5 shadow-[0_3px_14px_rgba(0,0,0,0.22)]"
+          >
+            <Search size={13} className="shrink-0 text-brand-cyan" aria-hidden="true" />
+            <input
+              ref={findInputRef}
+              value={findQuery}
+              onChange={(event) => searchInPage(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                  event.preventDefault();
+                  closeFindBar();
+                } else if (event.key === 'Enter') {
+                  event.preventDefault();
+                  cycleFindMatch(event.shiftKey ? -1 : 1);
+                }
+              }}
+              placeholder="Buscar en la página…"
+              aria-label="Texto que buscar en la página"
+              className="min-w-0 flex-1 bg-transparent font-mono text-[11px] text-white outline-none placeholder:text-gray-600"
+              autoComplete="off"
+              spellCheck={false}
+            />
+            <span className="min-w-[92px] text-right font-mono text-[9px] text-gray-500" aria-live="polite">
+              {!findSupported
+                ? 'Edición web limitada'
+                : findQuery.trim()
+                  ? findMatches > 0
+                    ? `${findActiveMatch || 1}/${findMatches}`
+                    : 'Sin coincidencias'
+                  : 'Escribe para buscar'}
+            </span>
+            <button
+              type="button"
+              onClick={() => cycleFindMatch(-1)}
+              disabled={!findSupported || !findQuery.trim()}
+              className="rounded p-1 text-gray-400 transition-colors hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
+              title="Coincidencia anterior"
+              aria-label="Coincidencia anterior"
+            >
+              <ChevronUp size={14} />
+            </button>
+            <button
+              type="button"
+              onClick={() => cycleFindMatch(1)}
+              disabled={!findSupported || !findQuery.trim()}
+              className="rounded p-1 text-gray-400 transition-colors hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
+              title="Siguiente coincidencia"
+              aria-label="Siguiente coincidencia"
+            >
+              <ChevronDown size={14} />
+            </button>
+            <button
+              type="button"
+              onClick={() => searchInPage('')}
+              disabled={!findQuery}
+              className="rounded p-1 text-gray-400 transition-colors hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
+              title="Limpiar búsqueda"
+              aria-label="Limpiar búsqueda"
+            >
+              <RotateCw size={12} />
+            </button>
+            <button
+              type="button"
+              onClick={closeFindBar}
+              className="rounded p-1 text-gray-400 transition-colors hover:bg-white/10 hover:text-white"
+              title="Cerrar búsqueda"
+              aria-label="Cerrar búsqueda"
+            >
+              <X size={14} />
+            </button>
+          </div>
+        )}
+
         {/* Resultado de la traducción hecha dentro de la página */}
         {pageTranslation.phase === 'error' && (
           <div
@@ -1635,6 +1953,7 @@ export default function App() {
                   ? <BrowserMaskedPage
                       url={browsingUrl}
                       partition={tabPartitions[activeTabId] || SHARED_PARTITION}
+                      zoomLevel={openTabs.find((tab) => tab.id === activeTabId)?.zoomLevel ?? 0}
                       onExit={() => setIsBrowsing(false)}
                     /> 
                   : <HomeView onNavigate={navigateTo} />

@@ -18,7 +18,9 @@ import {
   app,
   BrowserWindow,
   Menu,
+  MenuItem,
   MenuItemConstructorOptions,
+  clipboard,
   ipcMain,
   shell,
   session,
@@ -603,6 +605,125 @@ function registerWebContentsHardening(): void {
     });
 
     if (contents.getType() === 'webview') {
+      contents.on('context-menu', (_event, params) => {
+        const menu = new Menu();
+        const host = contents.hostWebContents;
+        const sendToHost = (command: string, payload: Record<string, unknown> = {}) => {
+          if (host && !host.isDestroyed()) {
+            host.send('navegador:command', { command, ...payload });
+          }
+        };
+        const appendSeparator = () => menu.append(new MenuItem({ type: 'separator' }));
+
+        const selection = params.selectionText?.trim() || '';
+        if (selection) {
+          menu.append(new MenuItem({ label: 'Copiar', enabled: params.editFlags.canCopy, click: () => contents.copy() }));
+          menu.append(
+            new MenuItem({
+              label: `Buscar «${selection.slice(0, 28)}${selection.length > 28 ? '…' : ''}»`,
+              click: () =>
+                sendToHost('open-tab', {
+                  url: `https://www.google.com/search?q=${encodeURIComponent(selection)}`,
+                }),
+            }),
+          );
+          appendSeparator();
+        }
+
+        if (params.isEditable) {
+          menu.append(new MenuItem({ label: 'Cortar', enabled: params.editFlags.canCut, click: () => contents.cut() }));
+          menu.append(new MenuItem({ label: 'Copiar', enabled: params.editFlags.canCopy, click: () => contents.copy() }));
+          menu.append(new MenuItem({ label: 'Pegar', enabled: params.editFlags.canPaste, click: () => contents.paste() }));
+          menu.append(new MenuItem({ label: 'Seleccionar todo', enabled: params.editFlags.canSelectAll, click: () => contents.selectAll() }));
+          appendSeparator();
+        } else {
+          menu.append(new MenuItem({ label: 'Seleccionar todo', enabled: params.editFlags.canSelectAll, click: () => contents.selectAll() }));
+          appendSeparator();
+        }
+
+        if (params.linkURL && /^https?:\/\//i.test(params.linkURL)) {
+          menu.append(
+            new MenuItem({
+              label: 'Abrir enlace en una pestaña nueva',
+              click: () => sendToHost('open-tab', { url: params.linkURL }),
+            }),
+          );
+          menu.append(
+            new MenuItem({
+              label: 'Copiar dirección del enlace',
+              click: () => clipboard.writeText(params.linkURL),
+            }),
+          );
+          appendSeparator();
+        }
+
+        if (params.mediaType === 'image' && params.srcURL && /^https?:\/\//i.test(params.srcURL)) {
+          menu.append(
+            new MenuItem({
+              label: 'Abrir imagen en una pestaña nueva',
+              click: () => sendToHost('open-tab', { url: params.srcURL }),
+            }),
+          );
+          menu.append(
+            new MenuItem({
+              label: 'Copiar imagen',
+              click: () => contents.copyImageAt(params.x, params.y),
+            }),
+          );
+          menu.append(
+            new MenuItem({
+              label: 'Copiar dirección de la imagen',
+              click: () => clipboard.writeText(params.srcURL),
+            }),
+          );
+          menu.append(
+            new MenuItem({
+              label: 'Guardar imagen como…',
+              click: () => contents.downloadURL(params.srcURL),
+            }),
+          );
+          appendSeparator();
+        }
+
+        const currentUrl = contents.getURL();
+        if (/^https?:\/\//i.test(currentUrl)) {
+          menu.append(
+            new MenuItem({
+              label: 'Traducir página',
+              click: () => sendToHost('translate-page'),
+            }),
+          );
+          appendSeparator();
+        }
+
+        menu.append(
+          new MenuItem({
+            label: 'Atrás',
+            enabled: contents.canGoBack(),
+            click: () => contents.goBack(),
+          }),
+        );
+        menu.append(
+          new MenuItem({
+            label: 'Adelante',
+            enabled: contents.canGoForward(),
+            click: () => contents.goForward(),
+          }),
+        );
+        menu.append(new MenuItem({ label: 'Recargar', click: () => contents.reload() }));
+        appendSeparator();
+        menu.append(
+          new MenuItem({
+            label: 'Inspeccionar elemento',
+            click: () => contents.inspectElement(params.x, params.y),
+          }),
+        );
+
+        const popupWindow = host && !host.isDestroyed() ? BrowserWindow.fromWebContents(host) : BrowserWindow.getFocusedWindow();
+        if (popupWindow) void menu.popup({ window: popupWindow });
+        else void menu.popup();
+      });
+
       contents.on('will-navigate', (event, url) => {
         if (!isSafeExternalUrl(url)) {
           event.preventDefault();
@@ -740,6 +861,7 @@ function buildMenu(): void {
             submenu: [
               { label: 'Nueva pestaña', accelerator: 'CmdOrCtrl+T', click: () => sendCommand('new-tab') },
               { label: 'Cerrar pestaña', accelerator: 'CmdOrCtrl+W', click: () => sendCommand('close-tab') },
+              { label: 'Restaurar pestaña cerrada', accelerator: 'CmdOrCtrl+Shift+T', click: () => sendCommand('restore-closed-tab') },
               { type: 'separator' },
               { label: 'Descargas', accelerator: 'CmdOrCtrl+J', click: () => sendCommand('toggle-downloads') },
               { type: 'separator' },
@@ -765,7 +887,11 @@ function buildMenu(): void {
         { label: 'Atrás', accelerator: 'Alt+Left', click: () => sendCommand('back') },
         { label: 'Adelante', accelerator: 'Alt+Right', click: () => sendCommand('forward') },
         { label: 'Recargar', accelerator: 'CmdOrCtrl+R', click: () => sendCommand('reload') },
+        { label: 'Recargar (F5)', accelerator: 'F5', click: () => sendCommand('reload') },
         { label: 'Detener', accelerator: 'Esc', click: () => sendCommand('stop') },
+        { label: 'Buscar en la página', accelerator: 'CmdOrCtrl+F', click: () => sendCommand('find-in-page') },
+        { label: 'Siguiente pestaña', accelerator: 'CmdOrCtrl+Tab', click: () => sendCommand('next-tab') },
+        { label: 'Pestaña anterior', accelerator: 'CmdOrCtrl+Shift+Tab', click: () => sendCommand('previous-tab') },
         { type: 'separator' },
         { label: 'Ir a la barra de direcciones', accelerator: 'CmdOrCtrl+L', click: () => sendCommand('focus-url') },
         { label: 'Inicio', accelerator: 'Alt+Home', click: () => sendCommand('home') },
@@ -778,9 +904,9 @@ function buildMenu(): void {
         { role: 'forceReload', label: 'Forzar recarga de la interfaz' },
         { role: 'toggleDevTools', label: 'Herramientas de desarrollo' },
         { type: 'separator' },
-        { role: 'resetZoom', label: 'Tamaño original' },
-        { role: 'zoomIn', label: 'Ampliar' },
-        { role: 'zoomOut', label: 'Reducir' },
+        { label: 'Tamaño original', accelerator: 'CmdOrCtrl+0', click: () => sendCommand('zoom-reset') },
+        { label: 'Ampliar', accelerator: 'CmdOrCtrl+=', click: () => sendCommand('zoom-in') },
+        { label: 'Reducir', accelerator: 'CmdOrCtrl+-', click: () => sendCommand('zoom-out') },
         { type: 'separator' },
         { role: 'togglefullscreen', label: 'Pantalla completa' },
       ],
