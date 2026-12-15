@@ -156,6 +156,10 @@ jobs:
             C:\nx\release\*Portable*.exe
             C:\nx\release\*.blockmap
             C:\nx\release\SHA256SUMS.txt
+          # El repositorio usa releases inmutables: los assets deben subirse
+          # mientras el release todavía es draft. Se publica después de que el
+          # workflow termine correctamente.
+          draft: true
           prerelease: ${{ steps.channel.outputs.prerelease }}
           generate_release_notes: true
           append_body: true
