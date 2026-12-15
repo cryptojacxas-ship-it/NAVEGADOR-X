@@ -17,6 +17,8 @@ export interface TabSessionItem {
   runtimeUri: string;
   navHistory: string[];
   navHistoryIndex: number;
+  /** Nivel de zoom de esta pestaña, conservado al cambiar de pestaña y al restaurar sesión. */
+  zoomLevel?: number;
 }
 
 export interface HistorySessionItem {
@@ -39,6 +41,8 @@ export interface BrowsingSessionState {
   navHistoryIndex: number;
   history: HistorySessionItem[];
   openTabs: TabSessionItem[];
+  /** Pestañas cerradas recientemente, para Ctrl/Cmd+Shift+T. */
+  closedTabs?: TabSessionItem[];
   activeTabId: string;
   updatedAt: number;
 }

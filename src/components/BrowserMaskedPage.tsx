@@ -35,6 +35,8 @@ interface BrowserMaskedPageProps {
   url?: string;
   /** Partición de sesión del viewport (compartida o dedicada a esta pestaña). */
   partition?: string;
+  /** Nivel de zoom propio de la pestaña activa. */
+  zoomLevel?: number;
   onExit?: () => void;
 }
 
@@ -48,7 +50,7 @@ interface ViewportState {
 
 const REPOSITORY_URL = 'https://github.com/cryptojacxas-ship-it/NAVEGADOR-X';
 
-export function BrowserMaskedPage({ url = 'https://example.com', partition, onExit }: BrowserMaskedPageProps) {
+export function BrowserMaskedPage({ url = 'https://example.com', partition, zoomLevel = 0, onExit }: BrowserMaskedPageProps) {
   const desktop = isDesktopApp();
   const [state, setState] = useState<ViewportState>({
     url,
@@ -208,7 +210,7 @@ export function BrowserMaskedPage({ url = 'https://example.com', partition, onEx
 
       {/* Área de contenido real */}
       <div className="relative min-h-0 flex-1">
-        <BrowserViewport url={url} partition={partition} onPwaDetected={setPwa} />
+        <BrowserViewport url={url} partition={partition} zoomLevel={zoomLevel} onPwaDetected={setPwa} />
 
         <AnimatePresence>
           {statsOpen && (
