@@ -62,7 +62,7 @@
     "@types/node": "^22.14.0",
     "autoprefixer": "^10.4.21",
     "electron": "^44.7.0",
-    "electron-builder": "^26.15.3",
+    "electron-builder": "^26.18.0",
     "esbuild": "^0.28.1",
     "jsdom": "^31.2.0",
     "tailwindcss": "^4.3.5",
