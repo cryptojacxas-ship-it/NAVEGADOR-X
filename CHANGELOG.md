@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented in this file.
 
+## [Unreleased — 0.3.8-alpha]
+
+### Added
+- Fase 1 del broker local interno de Electron: permisos por carpeta, listado acotado y lectura de archivos de texto con confirmación nativa.
+- Tests de política del workspace, incluidos nombres de credenciales JSON y límites de listado.
+
+### Security
+- El broker usa `O_NOFOLLOW` cuando existe, compara la identidad del descriptor con el archivo aprobado, vuelve a comprobar la ruta canónica y limita la lectura a 256 KiB desde el descriptor para cerrar la ventana TOCTOU de la aprobación.
+- El filtro de archivos sensibles también bloquea segmentos de directorio como `.git`, `.ssh`, `secrets`, `credentials` y `keys`.
+- El filtro de producción bloquea dependencias con vulnerabilidades altas o críticas mediante `npm audit --omit=dev --audit-level=high` en CI y release.
+
+### Fixed
+- `npm run verify` vuelve a pasar: se corrigió el narrowing del validador OpenVPN y se declararon los tipos de `react-dom`.
+
 ## [v0.3.7-alpha] - 2026-10-30
 
 ### Changed

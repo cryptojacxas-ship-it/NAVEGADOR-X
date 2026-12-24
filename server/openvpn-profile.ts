@@ -168,7 +168,9 @@ export function validateOpenVPNProfile(source: string): ValidatedOpenVPNProfile 
       if (hasProto) throw new Error('Multiple proto directives are not permitted.');
       hasProto = true;
       selectedProtocol = args[0] === 'tcp' ? 'tcp-client' : args[0] as 'udp' | 'tcp-client';
-      if (remote) remote = { ...remote, protocol: selectedProtocol };
+      if (remote !== null) {
+        remote = { host: remote.host, port: remote.port, protocol: selectedProtocol };
+      }
     }
     if (name === 'remote') {
       if (remote) throw new Error('Multiple remote endpoints are not permitted.');

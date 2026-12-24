@@ -35,6 +35,7 @@ describe('resolveInternalPage', () => {
     expect(resolveInternalPage('navegador://mineria')).toBe('miner');
     expect(resolveInternalPage('navegador://bloqueador')).toBe('blocker');
     expect(resolveInternalPage('navegador://ia')).toBe('ai');
+    expect(resolveInternalPage('navegador://ajustes')).toBe('settings');
   });
 
   it('acepta los identificadores en inglés y el esquema alternativo', () => {

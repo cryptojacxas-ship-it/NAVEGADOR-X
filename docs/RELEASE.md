@@ -5,10 +5,12 @@ menos una vez en este repositorio.
 
 ## 0. Antes de nada
 
+Usa Node.js `>=24.12.0` (la versión reproducible está en `.nvmrc`).
+
 ```bash
 npm ci
 npm run lint     # tsc --noEmit
-npm test         # 50 pruebas
+npm test         # tests unitarios
 npm run build && npm run build:electron
 ```
 
@@ -17,8 +19,12 @@ compila. Es una red de seguridad, no una excusa para no probar en local.
 
 ## 1. Versión
 
-La versión de `package.json` **tiene que coincidir** con la etiqueta. El workflow lo
-comprueba (`scripts/check-version.mjs`) y falla si no coinciden.
+La versión interna de `package.json` debe ser `0.3.8-alpha` en este árbol y debe
+coincidir con la base de la etiqueta. También se admite un tag sucesor numérico para
+reconstrucciones de la misma versión interna: por ejemplo, `package.json = 0.3.8-alpha`
+con `v0.3.8-alpha.2` si `.1` ya existe. El workflow lo comprueba mediante
+`scripts/check-version.mjs`; cualquier otra divergencia falla. No reutilices ni fuerces
+una etiqueta o release existente.
 
 ```bash
 npm version 0.3.4-alpha --no-git-tag-version   # ajusta package.json y package-lock.json
@@ -28,7 +34,8 @@ Añade también la entrada en `CHANGELOG.md` con la misma versión.
 
 ## 2. Merge a `main`
 
-El release se construye desde la etiqueta, y la etiqueta se pone sobre `main`:
+El release se construye desde la etiqueta, y la etiqueta se pone sobre `main`. El
+workflow verifica que el commit etiquetado sea alcanzable desde `origin/main`:
 
 ```bash
 gh pr create --base main --head <rama> --title "…" --body "…"
@@ -50,8 +57,8 @@ certificado, genera `SHA256SUMS.txt` y publica el release. Las versiones con suf
 ## 4. Verificar el resultado
 
 ```bash
-gh release view v0.3.4-alpha --repo jacxas/NAVEGADOR-X
-gh release download v0.3.4-alpha --pattern '*Setup*.exe' --dir /tmp/rel
+gh release view v0.3.4-alpha --repo cryptojacxas-ship-it/NAVEGADOR-X
+gh release download v0.3.4-alpha --repo cryptojacxas-ship-it/NAVEGADOR-X --pattern '*Setup*.exe' --dir /tmp/rel
 sha256sum /tmp/rel/*.exe        # comparar con SHA256SUMS.txt del release
 ```
 

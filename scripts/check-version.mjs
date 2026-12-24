@@ -30,5 +30,5 @@ if (!result.ok) {
   process.exit(1);
 }
 
-console.log(`Etiqueta y package.json coinciden: ${result.version}`);
+console.log(`Etiqueta ${result.tagVersion} aceptada para la versión interna ${result.version}${result.successor ? ' (tag sucesor)' : ''}`);
 console.log(`prerelease=${isPrerelease(result.version)}`);
