@@ -1334,9 +1334,16 @@ function registerIpcHandlers(): void {
         if (!openedStats.isFile() || openedStats.size > MAX_WORKSPACE_READ_BYTES) {
           return { ok: false, reason: 'El archivo cambió o supera el límite de 256 KiB.' };
         }
-        const content = await fileHandle.readFile({ encoding: 'utf8' });
+        // Do not use readFile(): a writer could grow the file after fstat().
+        // Reading one extra byte keeps the bound enforceable at the descriptor.
+        const buffer = Buffer.alloc(MAX_WORKSPACE_READ_BYTES + 1);
+        const { bytesRead } = await fileHandle.read(buffer, 0, buffer.length, 0);
+        if (bytesRead > MAX_WORKSPACE_READ_BYTES) {
+          return { ok: false, reason: 'El archivo creció y supera el límite de 256 KiB.' };
+        }
+        const content = buffer.subarray(0, bytesRead).toString('utf8');
         recordLocalBridgeAudit('workspace.read', 'allowed', relativeDisplayPath);
-        return { ok: true, path: relativeDisplayPath, size: openedStats.size, content };
+        return { ok: true, path: relativeDisplayPath, size: bytesRead, content };
       } finally {
         await fileHandle.close();
       }

@@ -9,7 +9,7 @@ All notable changes to this project are documented in this file.
 - Tests de política del workspace, incluidos nombres de credenciales JSON y límites de listado.
 
 ### Security
-- El broker usa `O_NOFOLLOW` cuando existe, compara la identidad del descriptor con el archivo aprobado y vuelve a comprobar la ruta canónica antes de leer para cerrar la ventana TOCTOU de la aprobación.
+- El broker usa `O_NOFOLLOW` cuando existe, compara la identidad del descriptor con el archivo aprobado, vuelve a comprobar la ruta canónica y limita la lectura a 256 KiB desde el descriptor para cerrar la ventana TOCTOU de la aprobación.
 - El filtro de archivos sensibles también bloquea segmentos de directorio como `.git`, `.ssh`, `secrets`, `credentials` y `keys`.
 - El filtro de producción bloquea dependencias con vulnerabilidades altas o críticas mediante `npm audit --omit=dev --audit-level=high` en CI y release.
 
