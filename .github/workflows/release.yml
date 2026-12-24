@@ -4,8 +4,8 @@ name: Release
 # commit y lo publica. Así el binario siempre sale del código etiquetado.
 #
 # Antes de etiquetar:
-#   1. La versión de package.json debe coincidir con la etiqueta (este workflow lo
-#      comprueba y falla si no).
+#   1. La versión de package.json debe coincidir con la etiqueta; se acepta además
+#      el tag sucesor v0.3.8-alpha.1 cuando package.json conserva 0.3.8-alpha.
 #   2. git tag v0.3.4-alpha && git push origin v0.3.4-alpha
 #
 # Firma de código (opcional): si defines los secretos CSC_LINK y CSC_KEY_PASSWORD,
@@ -29,11 +29,13 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
 
       - name: Setup Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: 22
+          node-version: 24.12.0
           cache: npm
 
       - name: Install dependencies
@@ -44,6 +46,21 @@ jobs:
       - name: Check tag matches package.json
         if: startsWith(github.ref, 'refs/tags/')
         run: node scripts/check-version.mjs "${GITHUB_REF_NAME}"
+
+      - name: Ensure tagged commit is reachable from main
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          git fetch --no-tags origin main
+          tag_commit="$(git rev-parse "${GITHUB_REF}^{commit}")"
+          if ! git merge-base --is-ancestor "$tag_commit" "origin/main"; then
+            echo '::error::La etiqueta no apunta a un commit alcanzable desde main.'
+            exit 1
+          fi
+          echo "Tag $GITHUB_REF_NAME apunta a un commit de main: $tag_commit"
+
+      - name: Production dependency audit
+        run: npm audit --omit=dev --audit-level=high
 
       - name: Typecheck
         run: npm run lint
@@ -66,7 +83,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: 22
+          node-version: 24.12.0
           cache: npm
 
       - name: Copy sources to a short path

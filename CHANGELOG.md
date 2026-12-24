@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented in this file.
 
+## [Unreleased]
+
+### Added
+- Fase 1 del broker local interno de Electron: permisos por carpeta, listado acotado y lectura de archivos de texto con confirmación nativa.
+- Tests de política del workspace, incluidos nombres de credenciales JSON y límites de listado.
+
+### Security
+- El broker vuelve a comprobar la ruta canónica después de abrir el archivo y lee mediante un descriptor estable para reducir la ventana TOCTOU.
+- El filtro de producción bloquea dependencias con vulnerabilidades altas o críticas mediante `npm audit --omit=dev --audit-level=high` en CI y release.
+
+### Fixed
+- `npm run verify` vuelve a pasar: se corrigió el narrowing del validador OpenVPN y se declararon los tipos de `react-dom`.
+
 ## [v0.3.7-alpha] - 2026-10-30
 
 ### Changed

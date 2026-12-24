@@ -19,7 +19,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: 22
+          node-version: 24.12.0
           cache: npm
 
       - name: Install dependencies
@@ -27,6 +27,9 @@ jobs:
         env:
           # El binario de Electron no hace falta para compilar ni para el typecheck.
           ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+
+      - name: Production dependency audit
+        run: npm audit --omit=dev --audit-level=high
 
       - name: Typecheck
         run: npm run lint

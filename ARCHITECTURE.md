@@ -126,8 +126,10 @@ The architecture is considered validated when:
 
 ```
 /electron
-  ├── main.ts                 # Main process: window, app:// protocol, downloads, AI, menu
-  └── preload.ts              # Single typed bridge exposed to the renderer
+  ├── main.ts                 # Main process: window, app://, downloads, AI, proxy and local broker
+  ├── preload.ts              # Single typed contextBridge exposed to the renderer
+  ├── local-bridge.ts         # Workspace path and sensitive filename policy
+  └── local-bridge.test.ts    # Workspace security policy tests
 
 /src
   /kernel

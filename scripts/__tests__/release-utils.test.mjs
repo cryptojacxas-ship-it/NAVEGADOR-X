@@ -24,7 +24,22 @@ describe('versionFromTag', () => {
 
 describe('checkVersionMatch', () => {
   it('acepta etiqueta y package.json iguales', () => {
-    expect(checkVersionMatch('v0.3.4-alpha', '0.3.4-alpha')).toEqual({ ok: true, version: '0.3.4-alpha' });
+    expect(checkVersionMatch('v0.3.4-alpha', '0.3.4-alpha')).toEqual({
+      ok: true,
+      version: '0.3.4-alpha',
+      tagVersion: '0.3.4-alpha',
+      successor: false,
+    });
+  });
+
+  it('acepta un tag sucesor sin cambiar la versión interna', () => {
+    expect(checkVersionMatch('v0.3.8-alpha.1', '0.3.8-alpha')).toEqual({
+      ok: true,
+      version: '0.3.8-alpha',
+      tagVersion: '0.3.8-alpha.1',
+      successor: true,
+    });
+    expect(checkVersionMatch('v0.3.8-alpha.0', '0.3.8-alpha').ok).toBe(false);
   });
 
   it('falla si no coinciden (el binario mentiría sobre su versión)', () => {

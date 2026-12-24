@@ -1,6 +1,6 @@
 # Navegador X — Edición de Escritorio
 
-**v0.3.7-alpha** · Windows x64 · Electron 44 / Chromium 152 · Licencia MIT
+**Árbol de desarrollo 0.3.7-alpha** · **Última release: v0.3.8-alpha.1** · Windows x64 · Electron 44 / Chromium 152 · Licencia MIT
 
 Navegador de escritorio con motor real (Chromium embebido), bloqueo de publicidad a nivel de red, proxy configurable, descargas a disco y **capacidad de instalar PWAs** como aplicaciones con acceso directo y ventana propia.
 
@@ -8,14 +8,14 @@ Navegador de escritorio con motor real (Chromium embebido), bloqueo de publicida
 
 ## Descargar
 
-**[Descargar Navegador X 0.3.7-alpha](https://github.com/cryptojacxas-ship-it/NAVEGADOR-X/releases/latest)** - instalador [NavegadorX-Setup-0.3.7-alpha.exe](https://github.com/cryptojacxas-ship-it/NAVEGADOR-X/releases/download/v0.3.7-alpha/NavegadorX-Setup-0.3.7-alpha.exe), portable [NavegadorX-Portable-0.3.7-alpha.exe](https://github.com/cryptojacxas-ship-it/NAVEGADOR-X/releases/download/v0.3.7-alpha/NavegadorX-Portable-0.3.7-alpha.exe) y SHA256SUMS.txt para verificar.
+**[Descargar Navegador X 0.3.8-alpha.1](https://github.com/cryptojacxas-ship-it/NAVEGADOR-X/releases/tag/v0.3.8-alpha.1)** - instalador [NavegadorX-Setup-0.3.8-alpha.exe](https://github.com/cryptojacxas-ship-it/NAVEGADOR-X/releases/download/v0.3.8-alpha.1/NavegadorX-Setup-0.3.8-alpha.exe), portable [NavegadorX-Portable-0.3.8-alpha.exe](https://github.com/cryptojacxas-ship-it/NAVEGADOR-X/releases/download/v0.3.8-alpha.1/NavegadorX-Portable-0.3.8-alpha.exe) y SHA256SUMS.txt para verificar.
 
 Ramas: `main` = proyecto completo (web + kernel + edición Electron + scripts QA) · `hosted-preview` = variante web para servir en local.
 
 > La edición web se sirve en tu máquina con `npm run dev` (http://127.0.0.1:3000).
-> Para publicarla en `https://jacxas.github.io/NAVEGADOR-X/` el workflow ya existe, pero
-> GitHub Pages tiene que habilitarlo el propietario: Settings → Pages → Source:
-> **GitHub Actions**. Ver [`docs/GITHUB-PAGES.md`](docs/GITHUB-PAGES.md).
+> Para publicarla en GitHub Pages, el workflow ya existe, pero Pages tiene que habilitarlo
+> el propietario: Settings → Pages → Source: **GitHub Actions**. Ver
+> [`docs/GITHUB-PAGES.md`](docs/GITHUB-PAGES.md).
 
 ---
 
@@ -31,10 +31,19 @@ Ramas: `main` = proyecto completo (web + kernel + edición Electron + scripts QA
 | Bloqueador de anuncios | ✅ | ~185 reglas propias, cancelación real por `webRequest`; contadores verificables |
 | Proxy | ✅ | SOCKS5 / SOCKS4 / HTTP / HTTPS (CONNECT), por sesión o por pestaña; autenticación en memoria |
 | Chat de IA | ✅ | Gemini si hay clave; si no, motor local sin conexión. Conversación persistente |
+| Puente local interno | 🟡 Fase 1 | Carpetas elegidas por el usuario, listado y lectura confirmada; no es conexión directa con ChatGPT |
 | **Instalar PWA** | ✅ | Detecta el manifest y crea acceso directo + ventana independiente (`--app=`) |
 | Panel de titularidad | ✅ | Autor, licencia, versión, runtime y rutas leídos del programa en ejecución |
 
 **Prueba de plataforma web:** 55 de 70 capacidades de [WhatWebCanDo.today](https://whatwebcando.today) (service workers, offline, WebGPU, Bluetooth, USB, WebXR, cámara, micrófono). Las 15 restantes son límites de Chromium en Windows (NFC, SMS OTP, detección de formas, widgets), no del navegador.
+
+### Puente local, fase 1
+
+La edición de escritorio incluye un broker interno opt-in en **Ajustes** (`navegador://ajustes`). El usuario activa el broker, elige carpetas mediante el selector nativo y puede listar o leer archivos de texto no sensibles con confirmación por archivo. Las autorizaciones viven solo en memoria y se revocan al desactivar el broker o cerrar la aplicación.
+
+Esto **no conecta ChatGPT web con el PC**: no hay servidor loopback, MCP, pairing ni cliente externo en esta fase. La política, los límites y la hoja de ruta están documentados en [`docs/CHATGPT-LOCAL-BRIDGE.md`](docs/CHATGPT-LOCAL-BRIDGE.md).
+
+> Esta implementación pertenece al árbol de desarrollo de esta rama; no se debe atribuir retrospectivamente a los binarios ya publicados de `v0.3.8-alpha.1`.
 
 ---
 
@@ -45,6 +54,7 @@ Ramas: `main` = proyecto completo (web + kernel + edición Electron + scripts QA
 3. El instalador es por usuario (no pide administrador) y crea accesos en Escritorio y Menú Inicio.
 
 **Requisitos:** Windows 10/11 x64. ~350 MB de RAM en uso normal con 3-4 pestañas.
+Para desarrollar y ejecutar los workflows se usa Node.js `>=24.12.0` (ver `.nvmrc`).
 
 ---
 

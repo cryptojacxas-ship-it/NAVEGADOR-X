@@ -18,22 +18,35 @@ export function versionFromTag(tag) {
 
 /**
  * Comprueba que la etiqueta y `package.json` digan lo mismo.
+ *
+ * Se admite un único formato de tag sucesor: si `package.json` conserva
+ * `0.3.8-alpha`, el tag `v0.3.8-alpha.1` publica la primera reconstrucción de
+ * esa misma versión interna. El sufijo numérico debe ser positivo y no cambia la
+ * versión que se muestra dentro del binario.
+ *
  * @param {string} tag
  * @param {string} packageVersion
- * @returns {{ ok: true, version: string } | { ok: false, error: string }}
+ * @returns {{ ok: true, version: string, tagVersion: string, successor: boolean } | { ok: false, error: string }}
  */
 export function checkVersionMatch(tag, packageVersion) {
-  const version = versionFromTag(tag);
-  if (!version) {
+  const tagVersion = versionFromTag(tag);
+  if (!tagVersion) {
     return { ok: false, error: `La etiqueta «${tag}» no tiene el formato vX.Y.Z[-sufijo].` };
   }
-  if (version !== packageVersion) {
+  if (typeof packageVersion !== 'string' || !packageVersion.trim()) {
+    return { ok: false, error: 'package.json no contiene una versión válida.' };
+  }
+
+  const escapedPackageVersion = packageVersion.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const successorPattern = new RegExp(`^${escapedPackageVersion}\\.([1-9]\\d*)$`);
+  const successor = successorPattern.test(tagVersion);
+  if (tagVersion !== packageVersion && !successor) {
     return {
       ok: false,
-      error: `La etiqueta dice ${version} y package.json dice ${packageVersion}. Actualiza la versión antes de etiquetar.`,
+      error: `La etiqueta dice ${tagVersion} y package.json dice ${packageVersion}. Actualiza la versión antes de etiquetar.`,
     };
   }
-  return { ok: true, version };
+  return { ok: true, version: packageVersion, tagVersion, successor };
 }
 
 /**

@@ -1,10 +1,10 @@
 name: Deploy web edition (GitHub Pages)
 
-# Publica la edición web (SPA) en https://jacxas.github.io/NAVEGADOR-X/.
+# Publica la edición web (SPA) en la página de GitHub Pages del repositorio.
 #
 # Requisito, una sola vez y a mano: Settings → Pages → Build and deployment →
 # Source: GitHub Actions. El token de Actions no puede habilitar Pages por sí
-# mismo (la API devuelve 403 «Resource not accessible by integration»).
+# mismo (la API puede devolver 403 «Resource not accessible by integration»).
 #
 # Mientras Pages no esté habilitado, este workflow **no falla**: compila, avisa en
 # el resumen del job y se salta el despliegue. Así el CI deja de llenarse de
@@ -36,7 +36,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: 22
+          node-version: 24.12.0
           cache: npm
 
       - name: Install dependencies
@@ -44,6 +44,9 @@ jobs:
         env:
           # El binario de Electron no hace falta para compilar la web.
           ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+
+      - name: Production dependency audit
+        run: npm audit --omit=dev --audit-level=high
 
       - name: Typecheck
         run: npm run lint
@@ -56,28 +59,29 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # 404 = el sitio nunca se creó. Cualquier otro código (200, o un 403 de
-          # permisos puntual) se trata como «sí», para no saltarse un despliegue
-          # real por un fallo transitorio de la API.
+          # Solo 200 confirma que Pages está habilitado. 404 y 403 son estados
+          # normales cuando el repositorio todavía no tiene Pages configurado o el
+          # token no puede consultar la configuración; en ambos casos se omite el
+          # deploy, pero el build web sigue siendo verificable.
           status=$(curl -sS -o /dev/null -w '%{http_code}' \
             -H "Authorization: Bearer $GH_TOKEN" \
             -H "Accept: application/vnd.github+json" \
             -H "X-GitHub-Api-Version: 2022-11-28" \
             "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/pages")
 
-          if [ "$status" = "404" ]; then
+          if [ "$status" = "200" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "Pages está habilitado: se desplegará tras el build."
+          else
             echo "enabled=false" >> "$GITHUB_OUTPUT"
             {
-              echo "### GitHub Pages no está habilitado"
+              echo "### GitHub Pages no está habilitado o no es consultable"
               echo
-              echo "El build web se ha generado, pero no se despliega porque el sitio no existe."
+              echo "El build web se ha generado, pero no se despliega (respuesta de la API: $status)."
               echo "Para publicarlo: **Settings → Pages → Build and deployment → Source: GitHub Actions**."
-              echo "Después, vuelve a ejecutar este workflow (\`workflow_dispatch\`) o haz un push a \`main\`."
+              echo "Después, vuelve a ejecutar este workflow (\`workflow_dispatch\`) o haz un push a \`main`."
             } >> "$GITHUB_STEP_SUMMARY"
-            echo "::warning title=Pages no habilitado::Ve a Settings → Pages y elige «GitHub Actions» como origen. Este workflow empezará a publicar solo."
-          else
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-            echo "Pages responde $status: se desplegará tras el build."
+            echo "::warning title=Pages no habilitado::Se omite el despliegue porque la API respondió $status."
           fi
 
       - name: Build renderer
