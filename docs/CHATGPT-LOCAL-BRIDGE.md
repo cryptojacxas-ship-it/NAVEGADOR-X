@@ -125,8 +125,8 @@ The UI must provide:
 
 The first in-app broker foundation is now present on the release repository branch:
 
-- `electron/local-bridge.ts` contains workspace path and filename policy helpers, including credential-like JSON names.
-- `electron/main.ts` owns the opt-in broker, in-memory workspace grants, native folder picker, bounded directory listing, per-file native read confirmation, a 100-entry in-memory activity ring, and handle-based reads with a post-open path check.
+- `electron/local-bridge.ts` contains workspace path and filename policy helpers, including credential-like JSON names and sensitive directory segments.
+- `electron/main.ts` owns the opt-in broker, in-memory workspace grants, native folder picker, bounded directory listing, per-file native read confirmation, a 100-entry in-memory activity ring, and handle-based reads with `O_NOFOLLOW` where available, file-identity comparison, and a post-open canonical-path check.
 - `electron/preload.ts` exposes only typed `localBridge` methods.
 - `src/types/desktop.d.ts` defines the renderer contract.
 - `src/components/LocalBridgePanel.tsx` adds the Settings UI; `navegador://ajustes` opens it.

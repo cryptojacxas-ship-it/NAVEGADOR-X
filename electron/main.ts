@@ -35,6 +35,7 @@ import os from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { AdBlocker } from './adblock';
 import {
+  hasSameFileIdentity,
   isAllowedWorkspaceTextFile,
   isPathInside,
   resolveWorkspaceRelativePath,
@@ -1289,8 +1290,8 @@ function registerIpcHandlers(): void {
         return { ok: false, reason: 'La ruta queda fuera de la carpeta autorizada o apunta a un archivo sensible.' };
       }
 
-      const stats = await fsp.stat(realPath);
-      if (!stats.isFile() || stats.size > MAX_WORKSPACE_READ_BYTES) {
+      const expectedStats = await fsp.stat(realPath);
+      if (!expectedStats.isFile() || expectedStats.size > MAX_WORKSPACE_READ_BYTES) {
         return { ok: false, reason: 'El archivo no es válido o supera el límite de 256 KiB.' };
       }
       relativeDisplayPath = path.relative(rootPath, realPath);
@@ -1311,19 +1312,25 @@ function registerIpcHandlers(): void {
       }
 
       /**
-       * Open after confirmation and read through the handle. The post-open
-       * realpath check prevents a path swap between validation and open from
-       * turning a permitted path into an escape; the handle then remains stable
-       * while its contents are read.
+       * Open after confirmation with O_NOFOLLOW where the platform provides it.
+       * The handle identity must still match the file that was approved, and the
+       * canonical pathname must remain inside the grant. Reading through the
+       * already-open handle then removes the final pathname race.
        */
-      const fileHandle = await fsp.open(realPath, 'r');
+      const readFlags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0);
+      const fileHandle = await fsp.open(realPath, readFlags);
       try {
+        const openedStats = await fileHandle.stat();
         const openedRealPath = await fsp.realpath(realPath);
-        if (!isPathInside(rootPath, openedRealPath) || !sameFilesystemPath(openedRealPath, realPath)) {
+        if (
+          !hasSameFileIdentity(expectedStats, openedStats) ||
+          !isPathInside(rootPath, openedRealPath) ||
+          !sameFilesystemPath(openedRealPath, realPath) ||
+          !isAllowedWorkspaceTextFile(openedRealPath)
+        ) {
           recordLocalBridgeAudit('workspace.read', 'denied', relativeDisplayPath);
           return { ok: false, reason: 'El archivo cambió mientras se autorizaba la lectura.' };
         }
-        const openedStats = await fileHandle.stat();
         if (!openedStats.isFile() || openedStats.size > MAX_WORKSPACE_READ_BYTES) {
           return { ok: false, reason: 'El archivo cambió o supera el límite de 256 KiB.' };
         }

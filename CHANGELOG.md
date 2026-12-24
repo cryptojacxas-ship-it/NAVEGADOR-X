@@ -2,14 +2,15 @@
 
 All notable changes to this project are documented in this file.
 
-## [Unreleased]
+## [Unreleased — 0.3.8-alpha]
 
 ### Added
 - Fase 1 del broker local interno de Electron: permisos por carpeta, listado acotado y lectura de archivos de texto con confirmación nativa.
 - Tests de política del workspace, incluidos nombres de credenciales JSON y límites de listado.
 
 ### Security
-- El broker vuelve a comprobar la ruta canónica después de abrir el archivo y lee mediante un descriptor estable para reducir la ventana TOCTOU.
+- El broker usa `O_NOFOLLOW` cuando existe, compara la identidad del descriptor con el archivo aprobado y vuelve a comprobar la ruta canónica antes de leer para cerrar la ventana TOCTOU de la aprobación.
+- El filtro de archivos sensibles también bloquea segmentos de directorio como `.git`, `.ssh`, `secrets`, `credentials` y `keys`.
 - El filtro de producción bloquea dependencias con vulnerabilidades altas o críticas mediante `npm audit --omit=dev --audit-level=high` en CI y release.
 
 ### Fixed

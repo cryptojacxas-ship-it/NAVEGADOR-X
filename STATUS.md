@@ -1,12 +1,13 @@
 # X Browser & X Runtime OS — Status Report
 
 ## Release Status
-- **Versión del árbol:** `0.3.7-alpha`
+- **Versión interna del árbol:** `0.3.8-alpha`
 - **Última release publicada:** `v0.3.8-alpha.1` (versión interna `0.3.8-alpha`)
 - **Tipo de versión:** Alpha funcional: navegación Chromium real, proxy, bloqueo de red y descargas de escritorio
 - **Estado:** En validación; no es una release estable de producción
 - **Plataformas objetivo:** Edición de Escritorio (Windows, Electron) + Edición Web (SPA React/TypeScript)
 - **Instaladores publicados:** `NavegadorX-Setup-0.3.8-alpha.exe` y `NavegadorX-Portable-0.3.8-alpha.exe`
+- **Nota de trazabilidad:** `v0.3.8-alpha.1` permanece intacta y no contiene el bridge local de esta rama; no se reutiliza ni se reemplaza.
 
 ---
 
@@ -29,7 +30,7 @@
 | **Ownership Panel** | 🟢 Nuevo en F3 | `v0.3.0` | Titularidad, licencia, procedencia y verificación |
 | **Per-Tab Routing** | 🟢 Nuevo en F3 | `v0.3.0` | Cada pestaña puede tener partición, cookies y ruta de red propias |
 | **Proxy Auth Bridge** | 🟢 Nuevo en F3 | `v0.3.0` | Credenciales vía evento `login`; solo en memoria, nunca en disco |
-| **Local Bridge interno** | 🟡 Fase 1 | `v0.3.7-alpha` | Carpetas elegidas, listado y lectura confirmada; sin servidor externo ni conexión directa con ChatGPT |
+| **Local Bridge interno** | 🟡 Fase 1 | `0.3.8-alpha` (árbol actual) | Carpetas elegidas, listado y lectura confirmada; sin servidor externo ni conexión directa con ChatGPT |
 | **Firestore Security** | 🟢 Configurado | `v1.0.0` | Reglas por rol (`users`, `vpn_nodes`, `logs`) |
 
 ---
@@ -94,7 +95,7 @@ Los paneles de **minería, la lista de nodos VPN y Privacy Shield** son demostra
 1. **v0.1.0-alpha:** Edición web, kernel, scheduler, inspector, persistencia local. ✅
 2. **v0.2.0-alpha:** Edición de escritorio con motor de navegación real, descargas a disco y modo autónomo. ✅
 3. **v0.3.0-alpha:** Proxy de red real (SOCKS5/SOCKS4/HTTP/HTTPS) con autenticación y prueba de conexión. 🟡 Fase 3 parcial
-4. **v0.3.7-alpha / v0.3.8-alpha.1:** endurecimiento de validación, release trazable y broker local interno fase 1. 🟡 En validación
+4. **0.3.8-alpha (árbol actual; tag de release aún no publicado):** endurecimiento de validación, release trazable y broker local interno fase 1. 🟡 En validación
 5. **v0.4.0-alpha:** Integración de Tor y aislamiento de circuitos por pestaña.
 6. **v0.5.0-beta:** Conectores con Chrome, Edge y Firefox.
 7. **v1.0:** Navegador de conocimiento autónomo.

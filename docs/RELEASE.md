@@ -19,10 +19,12 @@ compila. Es una red de seguridad, no una excusa para no probar en local.
 
 ## 1. Versión
 
-La versión de `package.json` debe coincidir con la etiqueta. También se admite un tag
-sucesor numérico para reconstrucciones de la misma versión interna: por ejemplo,
-`package.json = 0.3.8-alpha` con `v0.3.8-alpha.1`. El workflow lo comprueba mediante
-`scripts/check-version.mjs`; cualquier otra divergencia falla.
+La versión interna de `package.json` debe ser `0.3.8-alpha` en este árbol y debe
+coincidir con la base de la etiqueta. También se admite un tag sucesor numérico para
+reconstrucciones de la misma versión interna: por ejemplo, `package.json = 0.3.8-alpha`
+con `v0.3.8-alpha.2` si `.1` ya existe. El workflow lo comprueba mediante
+`scripts/check-version.mjs`; cualquier otra divergencia falla. No reutilices ni fuerces
+una etiqueta o release existente.
 
 ```bash
 npm version 0.3.4-alpha --no-git-tag-version   # ajusta package.json y package-lock.json

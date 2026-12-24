@@ -5,7 +5,7 @@ name: Release
 #
 # Antes de etiquetar:
 #   1. La versión de package.json debe coincidir con la etiqueta; se acepta además
-#      el tag sucesor v0.3.8-alpha.1 cuando package.json conserva 0.3.8-alpha.
+#      un tag sucesor numérico (por ejemplo v0.3.8-alpha.2) cuando package.json conserva 0.3.8-alpha.
 #   2. git tag v0.3.4-alpha && git push origin v0.3.4-alpha
 #
 # Firma de código (opcional): si defines los secretos CSC_LINK y CSC_KEY_PASSWORD,
@@ -28,12 +28,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
 
       - name: Setup Node
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 24.12.0
           cache: npm
@@ -78,10 +78,10 @@ jobs:
       BUILD_DIR: C:\nx
     steps:
       - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
       - name: Setup Node
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 24.12.0
           cache: npm

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import path from 'node:path';
 import {
+  hasSameFileIdentity,
   isAllowedWorkspaceTextFile,
   isPathInside,
   isSensitiveWorkspaceFilename,
+  isSensitiveWorkspacePath,
   resolveWorkspaceRelativePath,
   sanitizeWorkspaceEntries,
 } from './local-bridge';
@@ -27,6 +29,13 @@ describe('local bridge workspace policy', () => {
     expect(isPathInside(root, `${root}-other`)).toBe(false);
   });
 
+  it('requires the opened handle to be the file that was approved', () => {
+    expect(hasSameFileIdentity({ dev: 1, ino: 42 }, { dev: 1, ino: 42 })).toBe(true);
+    expect(hasSameFileIdentity({ dev: 1, ino: 42 }, { dev: 1, ino: 43 })).toBe(false);
+    expect(hasSameFileIdentity({ dev: 1, ino: 42 }, { dev: 2, ino: 42 })).toBe(false);
+    expect(hasSameFileIdentity({ dev: 0, ino: 42 }, { dev: 0, ino: 42 })).toBe(false);
+  });
+
   it('allows source text but denies secrets and binary files', () => {
     expect(isAllowedWorkspaceTextFile('src/app.ts')).toBe(true);
     expect(isAllowedWorkspaceTextFile('.env')).toBe(false);
@@ -39,10 +48,15 @@ describe('local bridge workspace policy', () => {
     expect(isAllowedWorkspaceTextFile('credentials.json')).toBe(false);
     expect(isAllowedWorkspaceTextFile('client-secret.json')).toBe(false);
     expect(isAllowedWorkspaceTextFile('config.json')).toBe(true);
+    expect(isAllowedWorkspaceTextFile('secrets/config.json')).toBe(false);
+    expect(isAllowedWorkspaceTextFile('.git/metadata.json')).toBe(false);
+    expect(isAllowedWorkspaceTextFile('src/config.json')).toBe(true);
     expect(isAllowedWorkspaceTextFile('image.png')).toBe(false);
   });
 
   it('blocks sensitive names regardless of extension or path', () => {
+    expect(isSensitiveWorkspacePath('secrets/config.json')).toBe(true);
+    expect(isSensitiveWorkspacePath('src/config.json')).toBe(false);
     for (const filename of [
       'credentials.json',
       'nested/serviceAccountKey.json',
