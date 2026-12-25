@@ -1,15 +1,5 @@
 name: Deploy web edition (GitHub Pages)
 
-# Publica la edición web (SPA) en la página de GitHub Pages del repositorio.
-#
-# Requisito, una sola vez y a mano: Settings → Pages → Build and deployment →
-# Source: GitHub Actions. El token de Actions no puede habilitar Pages por sí
-# mismo (la API puede devolver 403 «Resource not accessible by integration»).
-#
-# Mientras Pages no esté habilitado, este workflow **no falla**: compila, avisa en
-# el resumen del job y se salta el despliegue. Así el CI deja de llenarse de
-# despliegues rojos (los cuatro que había eran de antes de retirar el workflow
-# anterior) y el día que se habilite, el siguiente push publica sin tocar nada.
 on:
   push:
     branches: [main]
@@ -42,7 +32,6 @@ jobs:
       - name: Install dependencies
         run: npm ci
         env:
-          # El binario de Electron no hace falta para compilar la web.
           ELECTRON_SKIP_BINARY_DOWNLOAD: 1
 
       - name: Production dependency audit
@@ -59,11 +48,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # Solo 200 confirma que Pages está habilitado. 404 y 403 son estados
-          # normales cuando el repositorio todavía no tiene Pages configurado o el
-          # token no puede consultar la configuración; en ambos casos se omite el
-          # deploy, pero el build web sigue siendo verificable.
-          status=$(curl -sS -o /dev/null -w '%{http_code}' \
+          status=$(curl -sS -o /dev/null -w "%{http_code}" \
             -H "Authorization: Bearer $GH_TOKEN" \
             -H "Accept: application/vnd.github+json" \
             -H "X-GitHub-Api-Version: 2022-11-28" \
@@ -74,13 +59,12 @@ jobs:
             echo "Pages está habilitado: se desplegará tras el build."
           else
             echo "enabled=false" >> "$GITHUB_OUTPUT"
-            {
-              echo "### GitHub Pages no está habilitado o no es consultable"
-              echo
-              echo "El build web se ha generado, pero no se despliega (respuesta de la API: $status)."
-              echo "Para publicarlo: **Settings → Pages → Build and deployment → Source: GitHub Actions**."
-              echo "Después, vuelve a ejecutar este workflow (\`workflow_dispatch\`) o haz un push a \`main`."
-            } >> "$GITHUB_STEP_SUMMARY"
+            cat >> "$GITHUB_STEP_SUMMARY" <<'EOF'
+          ### GitHub Pages no está habilitado o no es consultable
+
+          El build web se ha generado, pero no se despliega.
+          Para publicarlo: Settings → Pages → Build and deployment → Source: GitHub Actions.
+          EOF
             echo "::warning title=Pages no habilitado::Se omite el despliegue porque la API respondió $status."
           fi
 
@@ -88,8 +72,6 @@ jobs:
         run: npm run build
 
       - name: Verify the build works under a subpath
-        # Pages sirve en /NAVEGADOR-X/: si Vite volviera a un `base` absoluto,
-        # todos los recursos darían 404 y nadie se enteraría hasta abrir la web.
         run: npm run check:pages
 
       - name: Configure Pages
@@ -98,7 +80,7 @@ jobs:
 
       - name: Upload artifact
         if: steps.pages.outputs.enabled == 'true'
-        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
         with:
           path: dist
 
