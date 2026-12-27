@@ -3,11 +3,10 @@ import { Gamepad2, Pause, Play, RotateCcw, ShieldCheck, Trophy } from 'lucide-re
 import {
   GAME_CATALOG,
   parseGameStateMessage,
-  readHighScore,
   validateGameManifest,
-  writeHighScore,
   type GameStatus,
 } from '../games/game-center';
+import { getGameHighScore, saveGameHighScore } from '../games/saveBroker';
 
 const manifest = GAME_CATALOG[0];
 
@@ -127,9 +126,14 @@ export function GameCenter() {
   const [score, setScore] = useState(0);
   const [lives, setLives] = useState(3);
   const [status, setStatus] = useState<GameStatus>('ready');
-  const storage = useMemo(() => { try { return window.localStorage; } catch { return null; } }, []);
-  const [highScore, setHighScore] = useState(() => storage ? readHighScore(storage) : 0);
+  const [highScore, setHighScore] = useState(0);
   const srcDoc = useMemo(() => GAME_DOCUMENT(nonce), [nonce]);
+
+  useEffect(() => {
+    let active = true;
+    void getGameHighScore(manifest.id).then((savedScore) => { if (active) setHighScore(savedScore); });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     if (!validateGameManifest(manifest)) return;
@@ -142,13 +146,13 @@ export function GameCenter() {
       setStatus(message.status);
       setHighScore((current) => {
         const next = Math.max(current, message.score);
-        if (next > current && storage) writeHighScore(storage, next);
+        if (next > current) void saveGameHighScore(next, manifest.id, manifest.version);
         return next;
       });
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [nonce, storage]);
+  }, [nonce]);
 
   const sendCommand = (action: 'pause' | 'restart') => {
     frameRef.current?.contentWindow?.postMessage({ type: 'nx-command', action, nonce }, '*');
