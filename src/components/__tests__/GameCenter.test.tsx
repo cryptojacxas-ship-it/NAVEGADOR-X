@@ -45,7 +45,7 @@ describe('GameCenter', () => {
         data: { source: 'nexus-defender', nonce: 'wrong-nonce', type: 'state', score: 900, lives: 3, status: 'playing' },
       }));
     });
-    expect(screen.getByText('0', { selector: 'p.font-mono' })).toBeInTheDocument();
+    expect(screen.getByText('Puntuación').parentElement).toHaveTextContent('0');
 
     await act(async () => {
       window.dispatchEvent(new MessageEvent('message', {
