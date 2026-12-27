@@ -1,5 +1,6 @@
 // Service for auto-persisting and restoring browsing session state (tabs, navigation stack, history) in IndexedDB
 import { openIndexedDB } from './idb';
+import type { Tab } from './navigation';
 
 const DB_NAME = 'NavegadorX_Session_DB';
 const DB_VERSION = 1;
@@ -11,7 +12,7 @@ export interface TabSessionItem {
   id: string;
   title: string;
   url: string;
-  tabType: 'dashboard' | 'home' | 'vpn' | 'blocker' | 'miner' | 'ai' | 'marketplace' | 'admin' | 'runtime' | 'favorites' | 'settings';
+  tabType: Tab;
   isBrowsing: boolean;
   browsingUrl: string;
   runtimeUri: string;
@@ -32,7 +33,7 @@ export interface HistorySessionItem {
 
 export interface BrowsingSessionState {
   sessionId: string;
-  activeTab: 'dashboard' | 'home' | 'vpn' | 'blocker' | 'miner' | 'ai' | 'marketplace' | 'admin' | 'runtime' | 'favorites' | 'settings';
+  activeTab: Tab;
   url: string;
   isBrowsing: boolean;
   browsingUrl: string;
