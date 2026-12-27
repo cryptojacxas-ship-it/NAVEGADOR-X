@@ -1,9 +1,11 @@
 # NAVEGADOR X GAME CENTER — Architecture & Technical Audit
 
-**Status:** Foundation decision record  
-**Target branch:** `feature/game-center-foundation`  
-**Base:** `main`  
-**Repository:** `jacxas/NAVEGADOR-X`  
+**Status:** Architecture foundation; implementation not started  
+**Target repository:** `cryptojacxas-ship-it/NAVEGADOR-X`  
+**Target branch:** `sync/game-center-architecture`  
+**Base branch:** `main`  
+**Reference source:** `jacxas/NAVEGADOR-X/docs/GAME-CENTER-ARCHITECTURE.md`  
+**Audit snapshot:** 2026-12-27  
 **Scope:** Desktop-first, browser-integrated, portable game platform
 
 ## 1. Product decision
@@ -12,35 +14,32 @@ Game Center is a first-party gaming subsystem of Navegador X, not a third-party 
 
 It must be independently modular so its catalog, runtime and games can evolve without coupling game code to the browser shell. The initial target is the Windows Electron build; the UI and game packages should remain portable to ordinary Chromium browsers wherever platform APIs permit.
 
-## 2. Audit snapshot (repository main)
+This branch contains the architecture document only. It does not implement Game Center, a route, a game catalog or NEXUS DEFENDER.
 
-The inspected source currently declares:
+## 2. Current implementation baseline
 
-- App version: `0.3.7-alpha`.
-- Electron dependency: `^44.7.0`.
-- Chromium version in the README: 152.
-- Renderer: React 19 + Vite 6 + TypeScript.
+The target repository's `main` branch was inspected on 2026-12-27:
+
+- App version: `0.3.8-alpha`.
+- Electron dependency: `^45.8.2`.
+- Vite dependency: `^8.4.4`.
+- Renderer: React 19 + TypeScript.
+- Chromium version documented by the project: 152.
 - Desktop renderer: Electron `<webview>`; the browser shell uses a typed preload bridge.
 - Tests: Vitest + Testing Library; `npm run verify` runs TypeScript lint and tests.
-- Existing persistence: IndexedDB for browser session state; localStorage for theme preferences.
-- Existing runtime: `BrowserKernel`, `CapabilityRegistry`, `PolicyEngine`, `EventBus`, scheduler and plugin registration.
-- Existing internal address namespaces: `navegador://` and `runtime://`.
+- Existing persistence includes IndexedDB-backed browser session state and local preferences.
+- Existing runtime modules include `BrowserKernel`, `CapabilityRegistry`, `PolicyEngine`, `EventBus`, scheduler and plugin registration.
+- Existing internal address namespaces include `navegador://` and `runtime://`.
 
-The source also has an existing `runtime://` route family and a `runtime:` scheme allowlist for webviews. Game Center should use the existing internal navigation model instead of introducing a new custom Electron protocol in the first iteration.
+The source tree on `main` does not currently contain a Game Center page, game catalog, game manifest contract, game runtime host, or NEXUS DEFENDER implementation. The route `navegador://games` and a `games` tab type are proposals, not existing functionality.
 
 ## 3. Existing security posture
 
-The Electron main process currently:
-
-- Enables `contextIsolation`.
-- Disables `nodeIntegration`.
-- Enables Chromium sandboxing.
-- Removes renderer-supplied preload scripts from attached webviews.
-- Validates webview source URLs.
-- Uses session permission request/check handlers with an allowlist containing `fullscreen`, `clipboard-sanitized-write` and `pointerLock`; other permissions are denied.
-- Creates persistent browser sessions and applies hardening to newly prepared per-tab sessions.
+The Electron main process and browser shell already use a hardened renderer boundary, including context isolation, disabled Node integration, sandboxing and validation of webview sources. Existing permission handling is intentionally allowlisted.
 
 **Decision:** Do not widen the global browser permission allowlist for Game Center. A game does not need Node, filesystem, camera, microphone, geolocation, notifications or USB access.
+
+The existing Local Bridge is a separate in-app capability broker. Its current implementation supports opt-in workspace grants, bounded directory listing and confirmed reads of approved text files. It does not provide direct ChatGPT connectivity, generic filesystem writes, arbitrary command execution or remote page access. Game Center must not depend on or expand those permissions.
 
 ## 4. Runtime isolation model
 
@@ -95,6 +94,8 @@ Use a dedicated internal page, `navegador://games`, and a new `games` tab type i
 
 Integrate through React components and the existing navigation/session persistence services. Do not register a broad-privilege browser plugin merely to render the catalog. If kernel capabilities are needed later, expose narrow capabilities such as `games.catalog.read` and `games.save.write`, with policy checks and audit metadata.
 
+Before implementation, inspect the current tab navigation resolver, internal route dispatch and tab persistence/migration behavior in the target repository. Do not assume the older reference repository's implementation details are still current.
+
 ## 8. First vertical slice
 
 The first playable release should contain:
@@ -123,8 +124,15 @@ Do not begin with multiplayer, remote distribution, payments, accounts or user-u
 
 ## 10. Audit limitations and next engineering actions
 
-This audit was performed against GitHub source on `main`; it was not a local checkout or an execution of the Windows application. No claim is made that the build or runtime tests have passed.
+This audit is based on GitHub source inspection. It is not a local checkout or an execution of the Windows application. No claim is made that the build, tests or packaged runtime have passed.
 
-Before merging implementation, inspect the complete tab navigation resolver and tab persistence migration behavior, add unit tests for the game manifest and message broker, then run the repository's full verification commands in a local/CI environment.
+Recommended implementation sequence:
 
-No changes to `main`, global Electron permissions or the existing preload bridge are part of this foundation record.
+1. Review navigation resolver and session persistence migration in the target repository.
+2. Define and test the game manifest schema and package path validator.
+3. Implement the sandboxed runtime host and nonce-bound message broker.
+4. Implement the local catalog and Save Broker.
+5. Deliver NEXUS DEFENDER as the first vertical slice.
+6. Run CI and verify the packaged Windows application before proposing a merge.
+
+No changes to `main`, global Electron permissions or the existing preload bridge are part of this architecture-document PR.
