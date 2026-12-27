@@ -19,7 +19,7 @@ const GAME_DOCUMENT = (nonce: string) => `<!doctype html>
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
 <style>
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#050914;color:#dff7ff;font-family:Inter,system-ui,sans-serif}
-body{display:grid;place-items:center}canvas{display:block;width:100%;height:100%;max-height:540px;object-fit:contain;outline:none}
+body{display:grid;place-items:center}canvas{display:block;width:100%;height:100%;max-height:540px;object-fit:contain;outline:none;touch-action:none}
 </style>
 </head>
 <body>
@@ -61,6 +61,13 @@ body{display:grid;place-items:center}canvas{display:block;width:100%;height:100%
     keys.add(key);
     if(key==='p') command('pause');
     if(key==='r' && over) command('restart');
+  });
+  canvas.addEventListener('pointermove', event => {
+    const rect=canvas.getBoundingClientRect();
+    if(rect.width>0) playerX=Math.max(28,Math.min(W-28,(event.clientX-rect.left)/rect.width*W));
+  });
+  canvas.addEventListener('pointerdown', event => {
+    if(!paused&&!over){bullets.push({x:playerX,y:H-78});event.preventDefault();}
   });
   window.addEventListener('keyup', event => keys.delete(event.key.toLowerCase()));
   window.addEventListener('blur', () => keys.clear());
@@ -145,6 +152,7 @@ export function GameCenter() {
 
   const sendCommand = (action: 'pause' | 'restart') => {
     frameRef.current?.contentWindow?.postMessage({ type: 'nx-command', action, nonce }, '*');
+    frameRef.current?.focus();
   };
 
   return (
@@ -182,7 +190,7 @@ export function GameCenter() {
             className="block aspect-video w-full border-0"
           />
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 px-4 py-3 text-[10px] text-slate-400">
-            <span>Controles: ← → / A-D para moverte · Espacio para disparar · P para pausar</span>
+            <span>Controles: ← → / A-D o mouse/táctil para moverte · Espacio o clic/tap para disparar · P para pausar</span>
             <span className="uppercase tracking-widest text-cyan-300">{status==='game-over'?'Partida finalizada':status==='paused'?'En pausa':'Arcade offline'}</span>
           </div>
         </div>
