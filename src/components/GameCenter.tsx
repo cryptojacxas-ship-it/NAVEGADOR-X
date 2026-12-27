@@ -51,8 +51,9 @@ body{display:grid;place-items:center}canvas{display:block;width:100%;height:100%
     if(action==='restart') reset();
   }
   window.addEventListener('message', event => {
-    if(event.source!==parent || !event.data || event.data.type!=='nx-command' || event.data.nonce!==NONCE) return;
-    command(event.data.action);
+    if(event.source!==parent || !event.data || event.data.nonce!==NONCE) return;
+    if(event.data.type==='nx-launch'){report(true);return;}
+    if(event.data.type==='nx-command') command(event.data.action);
   });
   window.addEventListener('keydown', event => {
     const key=event.key.toLowerCase();
@@ -179,7 +180,6 @@ export function GameCenter() {
             srcDoc={srcDoc}
             onLoad={() => frameRef.current?.contentWindow?.postMessage({ type: 'nx-launch', nonce }, '*')}
             className="block aspect-video w-full border-0"
-            allow="fullscreen; gamepad"
           />
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 px-4 py-3 text-[10px] text-slate-400">
             <span>Controles: ← → / A-D para moverte · Espacio para disparar · P para pausar</span>
