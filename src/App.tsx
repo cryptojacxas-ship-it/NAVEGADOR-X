@@ -39,12 +39,12 @@ import {
 } from 'lucide-react';
 import { cn } from '@/src/lib/utils';
 import { HomeView } from './components/HomeView';
-import { GameCenter } from './components/GameCenter';
 import { VPNDashboard } from './components/VPNDashboard';
 import { MinerDashboard } from './components/MinerDashboard';
 // Los paneles que arrastran react-markdown se cargan bajo demanda: así el paquete
 // inicial no incluye código que quizá no se abra nunca.
 const AIChat = React.lazy(() => import('./components/AIChat').then((m) => ({ default: m.AIChat })));
+const GameCenter = React.lazy(() => import('./components/GameCenter').then((m) => ({ default: m.GameCenter })));
 import { DashboardView } from './components/DashboardView';
 import { MarketplaceView } from './components/MarketplaceView';
 import { BrowserMaskedPage } from './components/BrowserMaskedPage';
@@ -1966,7 +1966,11 @@ export default function App() {
                   : <HomeView onNavigate={navigateTo} />
               )}
               {activeTab === 'vpn' && <VPNDashboard />}
-              {activeTab === 'games' && <GameCenter />}
+              {activeTab === 'games' && (
+                <React.Suspense fallback={<PanelLoading label="Cargando Game Center" />}>
+                  <GameCenter />
+                </React.Suspense>
+              )}
               {activeTab === 'blocker' && <AdBlockerPanel />}
               {activeTab === 'miner' && <MinerDashboard />}
               {activeTab === 'ai' && (
