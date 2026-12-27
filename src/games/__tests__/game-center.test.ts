@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   GAME_CATALOG,
   parseGameStateMessage,
@@ -6,6 +6,7 @@ import {
   validateGameManifest,
   writeHighScore,
 } from '../game-center';
+import { getGameHighScore, saveGameHighScore } from '../saveBroker';
 
 describe('Game Center manifest policy', () => {
   it('accepts the built-in offline NEXUS DEFENDER manifest', () => {
@@ -63,5 +64,20 @@ describe('Game Center high-score broker', () => {
   it('fails closed when browser storage is unavailable', () => {
     expect(readHighScore({ getItem: () => { throw new Error('blocked'); } })).toBe(0);
     expect(() => writeHighScore({ setItem: () => { throw new Error('blocked'); } }, 100)).not.toThrow();
+  });
+});
+
+describe('Game Center IndexedDB save broker fallback', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    window.localStorage.clear();
+  });
+
+  it('uses the namespaced host fallback if IndexedDB is unavailable', async () => {
+    vi.stubGlobal('indexedDB', undefined);
+    window.localStorage.setItem('navx:games:nexus-defender:high-score', '320');
+    await expect(getGameHighScore()).resolves.toBe(320);
+    await saveGameHighScore(480);
+    expect(window.localStorage.getItem('navx:games:nexus-defender:high-score')).toBe('480');
   });
 });
