@@ -131,7 +131,7 @@ export function GameCenter() {
 
   useEffect(() => {
     let active = true;
-    void getGameHighScore(manifest.id).then((savedScore) => { if (active) setHighScore(savedScore); });
+    void getGameHighScore(manifest.id).then((savedScore) => { if (active) setHighScore((current) => Math.max(current, savedScore)); });
     return () => { active = false; };
   }, []);
 
