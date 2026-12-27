@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   Globe, 
+  Gamepad2, 
   Lock,
   Copy,
   ClipboardPaste,
@@ -38,6 +39,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/src/lib/utils';
 import { HomeView } from './components/HomeView';
+import { GameCenter } from './components/GameCenter';
 import { VPNDashboard } from './components/VPNDashboard';
 import { MinerDashboard } from './components/MinerDashboard';
 // Los paneles que arrastran react-markdown se cargan bajo demanda: así el paquete
@@ -1135,6 +1137,7 @@ export default function App() {
     { id: 'dashboard', icon: LayoutGrid, label: 'Dashboard' },
     { id: 'home', icon: Globe, label: 'Navegar' },
     { id: 'runtime', icon: Terminal, label: 'Runtime OS' },
+    { id: 'games', icon: Gamepad2, label: 'Game Center' },
     { id: 'marketplace', icon: ShoppingBag, label: 'Mercado' },
     { id: 'vpn', icon: Shield, label: 'VPN X' },
     { id: 'blocker', icon: Ban, label: 'Bloqueador' },
@@ -1149,6 +1152,7 @@ export default function App() {
     if (activeTab === 'dashboard') setUrl('navegador://dashboard');
     if (activeTab === 'home') setUrl(isBrowsing ? browsingUrl : 'navegador://inicio');
     if (activeTab === 'runtime') setUrl(runtimeUri);
+    if (activeTab === 'games') setUrl('navegador://games');
     if (activeTab === 'vpn') setUrl('navegador://vpn');
     if (activeTab === 'blocker') setUrl('navegador://bloqueador');    if (activeTab === 'miner') setUrl('navegador://mineria');
     if (activeTab === 'ai') setUrl('navegador://ia');
@@ -1962,6 +1966,7 @@ export default function App() {
                   : <HomeView onNavigate={navigateTo} />
               )}
               {activeTab === 'vpn' && <VPNDashboard />}
+              {activeTab === 'games' && <GameCenter />}
               {activeTab === 'blocker' && <AdBlockerPanel />}
               {activeTab === 'miner' && <MinerDashboard />}
               {activeTab === 'ai' && (
