@@ -36,6 +36,8 @@ describe('resolveInternalPage', () => {
     expect(resolveInternalPage('navegador://bloqueador')).toBe('blocker');
     expect(resolveInternalPage('navegador://ia')).toBe('ai');
     expect(resolveInternalPage('navegador://ajustes')).toBe('settings');
+    expect(resolveInternalPage('navegador://games')).toBe('games');
+    expect(resolveInternalPage('navegador://juegos')).toBe('games');
   });
 
   it('acepta los identificadores en inglés y el esquema alternativo', () => {

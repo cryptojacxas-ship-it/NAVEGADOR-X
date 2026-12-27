@@ -2,9 +2,15 @@
 
 All notable changes to this project are documented in this file.
 
-## [Unreleased — 0.3.8-alpha]
+## [Unreleased — 0.3.8-alpha.2]
 
 ### Added
+- Game Center en `navegador://games` / `navegador://juegos`, con el juego arcade original NEXUS DEFENDER (controles de teclado, puntero/táctil, pausa, reinicio, vidas, puntuación y dificultad progresiva).
+- Runtime de NEXUS DEFENDER aislado en iframe con sandbox y origen opaco; broker del host con nonce por lanzamiento y récord local namespaced.
+
+### Verified scope / limitations
+- VPN Gate: catálogo público normalizado, caché y validación estricta de perfiles OpenVPN; no existe adaptador nativo que inicie túneles ni verificación de rutas/DNS.
+- Modular Updates: manifiesto declarativo data-only, validación estructural, SemVer y compatibilidad probados; catálogo remoto, firma, descarga, activación atómica y rollback siguen pendientes.
 - Fase 1 del broker local interno de Electron: permisos por carpeta, listado acotado y lectura de archivos de texto con confirmación nativa.
 - Tests de política del workspace, incluidos nombres de credenciales JSON y límites de listado.
 
