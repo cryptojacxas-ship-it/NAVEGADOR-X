@@ -119,7 +119,8 @@ export function GameCenter() {
   const [score, setScore] = useState(0);
   const [lives, setLives] = useState(3);
   const [status, setStatus] = useState<GameStatus>('ready');
-  const [highScore, setHighScore] = useState(() => readHighScore(window.localStorage));
+  const storage = useMemo(() => { try { return window.localStorage; } catch { return null; } }, []);
+  const [highScore, setHighScore] = useState(() => storage ? readHighScore(storage) : 0);
   const srcDoc = useMemo(() => GAME_DOCUMENT(nonce), [nonce]);
 
   useEffect(() => {
@@ -133,13 +134,13 @@ export function GameCenter() {
       setStatus(message.status);
       setHighScore((current) => {
         const next = Math.max(current, message.score);
-        if (next > current) writeHighScore(window.localStorage, next);
+        if (next > current && storage) writeHighScore(storage, next);
         return next;
       });
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [nonce]);
+  }, [nonce, storage]);
 
   const sendCommand = (action: 'pause' | 'restart') => {
     frameRef.current?.contentWindow?.postMessage({ type: 'nx-command', action, nonce }, '*');
