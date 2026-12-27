@@ -27,7 +27,7 @@ describe('GameCenter', () => {
     expect(document).toContain("addEventListener('pointermove'");
     expect(document).toContain("addEventListener('pointerdown'");
     expect(document).toContain("addEventListener('keydown'");
-    expect(document).toContain("type:'nx-launch'");
+    expect(document).toContain("event.data.type==='nx-launch'");
   });
 
   it('accepts only the current iframe nonce and restores a persisted high score', async () => {
