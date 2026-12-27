@@ -41,7 +41,7 @@ export function validateGameManifest(value: unknown): value is GameManifest {
   return typeof manifest.id === 'string' &&
     /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(manifest.id) &&
     typeof manifest.version === 'string' &&
-    /^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$/.test(manifest.version) &&
+    /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(manifest.version) &&
     typeof manifest.title === 'string' && manifest.title.trim().length > 0 &&
     typeof manifest.description === 'string' &&
     typeof manifest.entry === 'string' &&
